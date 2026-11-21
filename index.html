@@ -274,7 +274,7 @@
       letter-spacing: -.02em;
     }
     .step p { margin: 6px 0 0; color: var(--muted); grid-column: 2; }
-    .step .links { grid-column: 2; display: flex; gap: 18px; margin-top: 10px; }
+    .step .links { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; }
     .step .links a { color: var(--teal); font-weight: 600; text-underline-offset: 3px; }
     .step .state {
       font-size: .78rem;
@@ -339,6 +339,7 @@
         <a href="#problema">Problema</a>
         <a href="#ricerca">Ricerca</a>
         <a href="#coforma">CoForma</a>
+        <a href="#prototipo">Prototipo</a>
         <a href="#gruppo">Gruppo</a>
         <a href="#percorso">Percorso</a>
       </nav>
@@ -430,6 +431,36 @@
             </li>
           </ol>
           <p class="aside">Personas: Giulia Ferraris, Pablo Pérez, Mirko Morelli, Matteo Colombo, Sofia Rinaldi. Presentazione e schede sono nel percorso.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="prototipo">
+      <div class="wrap split">
+        <div>
+          <p class="eyebrow">Task e primi prototipi</p>
+          <h2>Dentro il CAD</h2>
+        </div>
+        <div>
+          <div class="prose">
+            <p>Un’intervista a un esperto di dominio ha confermato la direzione. Quando i vincoli sono tanti, l’AI li perde per strada; e una forma 3D non si descrive bene a parole. Per questo CoForma non è una chat, ma lavora direttamente sul modello.</p>
+            <p>Abbiamo esplorato due modalità, un plugin integrato nel software CAD e un’applicazione in realtà mista, e scelto il plugin: è lì che le persone progettano già, e permette di imparare i comandi veri dello strumento invece di delegarli.</p>
+          </div>
+          <ol class="findings">
+            <li>
+              <strong>Dichiarare le priorità</strong>
+              <p>Resistenza, tempo, estetica. Poi scegliere tra tre strategie, ognuna con i suoi pro e contro.</p>
+            </li>
+            <li>
+              <strong>Capire l’errore</strong>
+              <p>Il punto debole compare sul pezzo, con la causa e la fonte. La correzione la fa l’utente, guidato passo passo.</p>
+            </li>
+            <li>
+              <strong>Decidere con le fonti</strong>
+              <p>Confrontare i compromessi, consultare i datasheet e verificare tutto prima di esportare.</p>
+            </li>
+          </ol>
+          <p class="aside">Presentazione e prototipo sono nel percorso.</p>
         </div>
       </div>
     </section>
@@ -543,10 +574,13 @@
         ]
       },
       {
-        titolo: "Prototipo a bassa fedeltà",
-        descrizione: "Primo prototipo a bassa fedeltà.",
-        data: "",
-        links: []
+        titolo: "Task, storyboard e primi prototipi",
+        descrizione: "Task, storyboard e due prototipi a bassa fedeltà; scelta del plugin CAD.",
+        data: "16 novembre 2026",
+        links: [
+          { href: "Consegne/C3-TaskStoryboardPrimiPrototipi/C3-Presentazione.pdf", testo: "Presentazione" },
+          { href: "https://www.figma.com/design/aj2TLUAVHHHPSVeftBzuVg/Prototipo-1---Plugin?node-id=0-1", testo: "Prototipo", esterno: true }
+        ]
       },
       {
         titolo: "Prototipo a media fedeltà",

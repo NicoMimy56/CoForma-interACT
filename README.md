@@ -39,7 +39,8 @@ Studenti, maker e giovani progettisti che progettano e realizzano pezzi fisici:
 | Definizione del problema e del tema | Completata |
 | Needfinding (questionario + interviste) | Completata — 12/10/2026 |
 | Personas e identificazione del nome | Completata — ottobre 2026 |
-| Prototipi (bassa → media fedeltà) | Da fare |
+| Task, storyboard e primi prototipi (bassa fedeltà) | Completata — 16/11/2026 |
+| Prototipo a media fedeltà | Da fare |
 | Valutazione / test con utenti | Da fare |
 
 ---
@@ -50,6 +51,7 @@ Studenti, maker e giovani progettisti che progettano e realizzano pezzi fisici:
 |----------|-----------|----------|
 | **C1 — Individuazione dei bisogni** | Presentazione, relazione, questionario, interviste | [`Consegne/C1-Needfinding/`](Consegne/C1-Needfinding/) |
 | **C2 — Personas e identificazione del nome** | Presentazione, personas, questionario di raffinamento, intervista Giada | [`Consegne/C2-Personas/`](Consegne/C2-Personas/) |
+| **C3 — Task, storyboard e primi prototipi** | Presentazione, HTA/TDH, storyboard, prototipi plugin e XR, intervista Centore | [`Consegne/C3-TaskStoryboardPrimiPrototipi/`](Consegne/C3-TaskStoryboardPrimiPrototipi/) |
 
 ---
 
@@ -58,7 +60,7 @@ Studenti, maker e giovani progettisti che progettano e realizzano pezzi fisici:
 <!-- STRUTTURA:INIZIO -->
 ```
 index.html                       sito GitHub Pages (resta nella radice)
-assets/
+assets/                          logo, favicon, foto del gruppo
 Bozza-CoForma/                   bozza desktop companion (HTML/CSS/JS, flusso C3)
 Consegne/
 ├── C1-Needfinding/
@@ -67,11 +69,15 @@ Consegne/
 │   ├── 03-Interviste/         tracce, consensi, trascrizioni, profilazione
 │   ├── 04-Allegati/           foto e screenshot
 │   └── Archivio/              versioni precedenti
-└── C2-Personas/
-    ├── C2 - Presentazione.pdf
-    ├── Interview Giada/       consenso, foto, trascrizione
-    ├── Materiali/             logo CoForma, PDF personas
-    └── Questionario/          risposte e grafici di raffinamento
+├── C2-Personas/
+│   ├── C2 - Presentazione.pdf
+│   ├── Interview Giada/       consenso, foto, trascrizione
+│   ├── Materiali/             logo CoForma, PDF personas
+│   └── Questionario/          risposte e grafici di raffinamento
+└── C3-TaskStoryboardPrimiPrototipi/
+    ├── C3-Presentazione.pdf
+    ├── Interview Centore/     consenso e intervista
+    └── Materiali/             HTA/TDH, storyboard, prototipi plugin e XR
 OrganizzazioneInterACT/
 ├── 01-Tema/                   tema di progetto
 └── 02-Needfinding/            domande e guida alle associazioni
@@ -96,6 +102,16 @@ OrganizzazioneInterACT/
 - **Personas**: Giulia Ferraris, Pablo Pérez, Mirko Morelli, Matteo Colombo, Sofia Rinaldi.
 - **Quattro bisogni consolidati**: modificabilità post-generazione; assistenza e diagnosi contestuale; trasparenza su alternative e compromessi; tutela di competenze e fonti.
 - **Nome del prodotto**: CoForma — collaborazione + forma; value proposition: *Progetta, non farti progettare.*
+
+---
+
+## Task, storyboard e primi prototipi (C3)
+
+- **Intervista 07** a Berardino Centore (esperto di dominio, Tech Innovation Manager Gewiss): drifting dei vincoli, gap pensiero-parola nei prompt testuali, rischio di deskilling nei junior, fonti sempre citate con documento e pagina.
+- **Tre task**: (1) dichiarazione dei vincoli e scelta tra 3 strategie; (2) diagnosi contestuale e correzione guidata di un errore geometrico; (3) esplorazione dei trade-off con calibrazione dei nodi, verifica delle fonti e check-list pre-esportazione.
+- **HTA e TDH** dei tre task e **storyboard** (Gianni, progetto sotto scadenza).
+- **Due prototipi a bassa fedeltà**: [plugin desktop nel CAD](https://www.figma.com/design/aj2TLUAVHHHPSVeftBzuVg/Prototipo-1---Plugin?node-id=0-1) e [mixed reality](https://www.figma.com/design/Pl8WYdtetV801fk5BZXzqa/CoFormaXR?node-id=13-3). Scartati chatbot puro e app mobile second-screen.
+- **Scelta**: si porta avanti il plugin desktop (86% degli utenti progetta al PC, 83% non ha un visore XR). Dal prototipo XR si trasferiscono pannelli flottanti collassabili e un riferimento di scala 1:1; resta in valutazione un pulsante «Visualizza in AR/XR».
 
 ---
 
