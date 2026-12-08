@@ -4,471 +4,342 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CoForma · InterAct · Fondamenti di HCI</title>
-  <meta name="description" content="CoForma, progetto InterAct di Fondamenti di HCI al Politecnico di Milano. Un'AI guida nella progettazione di oggetti fisici, prima di fabbricare.">
-  <meta name="theme-color" content="#10243f">
+  <meta name="description" content="CoForma, progetto InterAct di Fondamenti di HCI al Politecnico di Milano: un'AI che progetta con te, mostrando alternative, compromessi e fonti invece di consegnare un blocco chiuso.">
+  <meta name="theme-color" content="#070f1d">
   <link rel="icon" href="assets/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,450;0,6..72,560;1,6..72,450&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Newsreader:ital,opsz,wght@1,6..72,400&display=swap" rel="stylesheet">
   <style>
     :root {
-      --ink: #10243f;
-      --teal: #0c8f9e;
-      --teal-bright: #14b4c6;
-      --muted: #4a5564;
-      --faint: #8b8176;
-      --line: #e6e1d8;
-      --paper: #f6f4ef;
-      --white: #fffcf8;
-      --cream: #f4efe6;
-      --cream-dim: #d5d0c6;
-      --max: 1120px;
-      --serif: "Newsreader", "Iowan Old Style", Palatino, Georgia, serif;
-      --sans: "Outfit", system-ui, sans-serif;
+      --night: #070f1d;
+      --navy: #0b1c33;
+      --teal: #0a8a99;
+      --cyan: #17c3d6;
+      --cream: #f6efe2;
+      --paper: #fbf8f2;
+      --ink: #0b1c33;
+      --muted: #55606e;
+      --line: #ddd3c1;
+      --line-dark: rgba(246, 239, 226, .16);
+      --dim: rgba(246, 239, 226, .7);
+      --red: #ff5a5f;
+      --amber: #ffb547;
+      --max: 1180px;
+      --font: "Archivo", system-ui, sans-serif;
+      --serif: "Newsreader", Georgia, serif;
     }
     * { box-sizing: border-box; }
-    html {
-      scroll-behavior: smooth;
-      overscroll-behavior: none;
-      background: var(--paper);
-    }
+    html { scroll-behavior: smooth; background: var(--night); }
     body {
-      margin: 0;
-      overscroll-behavior: none;
-      font-family: var(--sans);
-      color: var(--ink);
-      background: var(--paper);
-      line-height: 1.6;
-      font-size: 1.05rem;
+      margin: 0; font-family: var(--font); color: var(--ink); background: var(--paper);
+      line-height: 1.6; font-size: 1.04rem; -webkit-font-smoothing: antialiased;
     }
     img { max-width: 100%; display: block; }
     a { color: inherit; }
-    :focus-visible { outline: 2px solid var(--teal-bright); outline-offset: 3px; }
-    .skip {
-      position: absolute; left: 12px; top: -40px;
-      background: #fff; color: var(--ink); padding: 8px 12px; z-index: 30;
-    }
+    :focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+    .skip { position: absolute; left: 12px; top: -48px; background: #fff; color: var(--ink); padding: 8px 12px; z-index: 40; }
     .skip:focus { top: 12px; }
     .wrap { max-width: var(--max); margin: 0 auto; padding: 0 28px; }
 
-    header {
-      position: sticky; top: 0; z-index: 20;
-      background: rgba(255, 255, 255, .94);
-      backdrop-filter: blur(12px);
-      border-bottom: 1px solid var(--line);
-    }
-    .bar {
-      display: flex; align-items: center; justify-content: space-between;
-      height: 76px; gap: 24px;
-    }
-    .brand img { height: 38px; width: auto; }
-    nav { display: flex; align-items: center; gap: 28px; }
-    nav a {
-      text-decoration: none; color: var(--muted);
-      font-size: .92rem; font-weight: 500; letter-spacing: .01em;
-    }
-    nav a:hover { color: var(--teal); }
-    .menu {
-      display: none; width: 42px; height: 42px;
-      border: 1px solid var(--line); border-radius: 8px;
-      background: var(--white); padding: 0; cursor: pointer;
-    }
-    .menu span {
-      display: block; width: 18px; height: 1.5px; margin: 5px auto;
-      background: var(--ink);
-    }
-
-    .hero {
-      background: var(--ink);
-      color: var(--cream);
-      padding: 88px 0 80px;
-    }
-    .kicker {
-      margin: 0 0 22px;
-      color: var(--teal-bright);
-      font-weight: 500;
-      letter-spacing: .14em;
-      text-transform: uppercase;
-      font-size: .74rem;
-    }
-    h1 {
-      margin: 0;
-      font-family: var(--serif);
-      font-weight: 450;
-      font-size: clamp(4.2rem, 10vw, 7.4rem);
-      line-height: .9;
-      letter-spacing: -.035em;
-    }
-    h1 span { color: var(--teal-bright); }
-    .tagline {
-      max-width: 18em;
-      margin: 28px 0 0;
-      font-family: var(--serif);
-      font-weight: 450;
-      font-style: italic;
-      font-size: clamp(1.55rem, 2.6vw, 2.15rem);
-      line-height: 1.25;
-      letter-spacing: -.02em;
-    }
-    .lead {
-      max-width: 38rem;
-      margin: 18px 0 0;
-      color: var(--cream-dim);
-      font-size: 1.05rem;
-      font-weight: 400;
-    }
-    section { padding: 88px 0; scroll-margin-top: 88px; }
-    h2 {
-      margin: 0;
-      font-family: var(--serif);
-      font-weight: 450;
-      font-size: clamp(2rem, 4vw, 2.8rem);
-      letter-spacing: -.03em;
-      line-height: 1.1;
-    }
+    h2, h3 { font-stretch: 72%; font-weight: 600; text-transform: uppercase; letter-spacing: -.01em; line-height: .95; margin: 0; }
+    h2 { font-size: clamp(2.4rem, 5vw, 4rem); }
+    h3 { font-size: 1.5rem; line-height: 1.02; }
     .eyebrow {
-      margin: 0 0 10px;
-      color: var(--teal);
-      font-size: .74rem;
-      font-weight: 600;
-      letter-spacing: .14em;
-      text-transform: uppercase;
+      display: inline-flex; align-items: center; gap: 10px; margin: 0 0 16px;
+      font-size: .74rem; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--teal);
     }
+    .eyebrow::before { content: ""; width: 22px; height: 2px; background: currentColor; }
 
-    .split {
-      display: grid;
-      grid-template-columns: minmax(180px, 280px) minmax(0, 1fr);
-      gap: 48px;
-      align-items: start;
+    /* Header */
+    header { position: sticky; top: 0; z-index: 30; padding: 12px 0; }
+    .bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 20px;
+      height: 56px; padding: 0 10px 0 20px; border-radius: 14px;
+      background: #fff; border: 1px solid rgba(11, 28, 51, .14);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 2px 4px rgba(11, 28, 51, .08), 0 14px 34px -10px rgba(11, 28, 51, .38);
     }
-    .split > div:first-child { position: sticky; top: 108px; }
-    .prose { max-width: 40rem; }
-    #ricerca .prose { margin-top: 22px; }
-    .prose p { margin: 0 0 18px; color: var(--ink); }
-    .prose p:last-child { margin-bottom: 0; }
-    .prose em { font-family: var(--serif); font-style: italic; }
+    .brand { display: flex; align-items: center; }
+    .brand img { height: 30px; width: auto; }
+    nav { display: flex; align-items: center; gap: 4px; }
+    nav a { text-decoration: none; color: var(--muted); font-size: .88rem; font-weight: 500; padding: 7px 12px; border-radius: 8px; }
+    nav a:hover { color: var(--teal); background: rgba(10, 138, 153, .08); }
 
-    .aside {
-      margin-top: 28px;
-      padding-top: 22px;
-      border-top: 1px solid var(--line);
-      color: var(--muted);
-      max-width: 40rem;
+    /* Hero */
+    .hero {
+      position: relative; overflow: hidden; color: var(--cream);
+      background:
+        radial-gradient(55% 70% at 78% 40%, rgba(23, 195, 214, .18), transparent 65%),
+        radial-gradient(45% 60% at 5% 110%, rgba(10, 138, 153, .22), transparent 60%),
+        var(--night);
+      margin-top: -76px; padding: 140px 0 80px;
     }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+    .hero-grid > div:first-child { position: relative; z-index: 2; }
+    .kicker { margin: 0 0 24px; font-size: .78rem; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
+    .kicker b { color: var(--cyan); font-weight: 600; }
+    h1 {
+      margin: 0; font-stretch: 68%; font-weight: 600; text-transform: uppercase;
+      font-size: clamp(4rem, 8.6vw, 7.6rem); line-height: .82; letter-spacing: -.02em;
+    }
+    h1 { white-space: nowrap; }
+    h1 .accent { color: var(--cyan); }
+    .tagline { margin: 24px 0 0; font-family: var(--serif); font-style: italic; font-size: clamp(1.6rem, 2.8vw, 2.2rem); line-height: 1.2; }
+    .lead { max-width: 30rem; margin: 16px 0 0; color: var(--dim); font-size: 1.08rem; }
 
-    .eyebrow.who-label { margin: 36px 0 0; }
-    .who { margin: 8px 0 0; padding: 0; list-style: none; max-width: 40rem; }
-    .who li {
-      padding: 12px 0;
-      border-top: 1px solid var(--line);
-      color: var(--ink);
+    /* Scena 3D */
+    .stage { position: relative; aspect-ratio: 1 / 1; min-height: 420px; user-select: none; }
+    .stage canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; cursor: grab; touch-action: pan-y; }
+    .stage canvas:active { cursor: grabbing; }
+    .pin {
+      position: absolute; left: 0; top: 0; z-index: 2;
+      width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%;
+      display: grid; place-items: center; font: 700 .8rem var(--font);
+      color: var(--night); background: var(--pin, var(--red)); border: 0; cursor: pointer;
+      box-shadow: 0 0 0 0 var(--pin, var(--red));
+      animation: ping 2.4s ease-out infinite;
+      transition: opacity .25s, transform .2s;
     }
-    .who li:last-child { border-bottom: 1px solid var(--line); }
+    .pin.warn { --pin: var(--amber); }
+    .pin:hover, .pin.on { transform: scale(1.15); }
+    .pin.on { outline: 2px solid #fff; outline-offset: 3px; animation: none; }
+    .pin.away { opacity: .25; }
+    @keyframes ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--pin, var(--red)) 70%, transparent); } 100% { box-shadow: 0 0 0 16px transparent; } }
+    .explain {
+      position: absolute; right: 0; bottom: 0; z-index: 3; width: min(300px, 88%);
+      padding: 18px 20px; border-radius: 14px;
+      background: rgba(11, 28, 51, .92); border: 1px solid rgba(23, 195, 214, .35);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      box-shadow: 0 24px 48px -20px rgba(0, 0, 0, .6); font-size: .9rem;
+    }
+    .explain .who { display: flex; align-items: center; gap: 8px; font-size: .7rem; letter-spacing: .14em; text-transform: uppercase; color: var(--cyan); font-weight: 600; }
+    .explain .who::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); }
+    .explain h4 { margin: 8px 0 10px; font-size: 1.05rem; color: var(--cream); line-height: 1.25; }
+    .explain dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; }
+    .explain dt { color: var(--cyan); font-weight: 600; font-size: .78rem; padding-top: 2px; }
+    .explain dd { margin: 0; color: var(--dim); line-height: 1.45; }
+    .hint { position: absolute; left: 0; bottom: 6px; font-size: .74rem; color: rgba(246, 239, 226, .45); }
+    .stage.no3d .explain { position: static; width: 100%; margin-top: 12px; }
+    .stage.no3d { aspect-ratio: auto; min-height: 0; }
 
-    .findings {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 32px;
-      margin: 40px 0 0;
-      padding: 0;
-      list-style: none;
-    }
-    .findings li { padding-top: 16px; border-top: 1px solid var(--ink); }
-    .findings strong {
-      display: block;
-      font-family: var(--serif);
-      font-weight: 560;
-      font-size: 1.35rem;
-      letter-spacing: -.02em;
-      line-height: 1.2;
-      margin-bottom: 10px;
-    }
-    .findings p { margin: 0; color: var(--muted); }
-    .close {
-      margin: 36px 0 0;
-      max-width: 40rem;
-      font-family: var(--serif);
-      font-size: 1.35rem;
-      line-height: 1.35;
-      letter-spacing: -.02em;
-    }
-    .product-mark {
-      margin-top: 28px;
-      width: min(100%, 280px);
-      height: auto;
-    }
+    /* Sezioni */
+    section { padding: 100px 0; scroll-margin-top: 80px; }
+    section.cream { background: var(--cream); }
+    .intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: start; }
+    .intro p { margin: 0 0 16px; color: var(--muted); max-width: 34rem; }
+    .intro p strong { color: var(--ink); font-weight: 600; }
+    .logo { width: min(100%, 260px); margin-top: 28px; }
+    .pillars { list-style: none; margin: 56px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .pillars li { padding-top: 18px; border-top: 2px solid var(--ink); }
+    .pillars p { margin: 10px 0 0; color: var(--muted); }
 
-    .people {
-      display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      gap: 18px;
-      margin: 40px 0 0;
-      padding: 0;
-      list-style: none;
-    }
-    .people figure { margin: 0; }
-    .avatar {
-      aspect-ratio: 1;
-      border-radius: 50%;
-      overflow: hidden;
-      background: #efeae3;
-    }
-    .avatar img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      object-position: center 22%;
-    }
-    .people figcaption {
-      margin-top: 12px;
-      text-align: center;
-      font-size: .92rem;
-      font-weight: 500;
-      line-height: 1.3;
-    }
-    .contacts {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      margin-top: 8px;
-      font-size: .75rem;
-      font-weight: 500;
-      letter-spacing: .02em;
-    }
-    .contacts a {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      color: var(--teal);
-      text-decoration: none;
-      white-space: nowrap;
-    }
-    .contacts svg { width: 14px; height: 14px; flex: none; }
-    .contacts a:hover { text-decoration: underline; }
-    .contacts a[href=""] { color: var(--faint); pointer-events: none; }
+    .head { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 48px; flex-wrap: wrap; }
 
-    .steps { list-style: none; margin: 36px 0 0; padding: 0; }
-    .step {
-      display: grid;
-      grid-template-columns: 64px 1fr auto;
-      gap: 8px 24px;
-      align-items: baseline;
-      padding: 26px 0;
-      border-top: 1px solid var(--line);
-    }
+    /* Gruppo */
+    .people { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 24px 18px; margin: 0; padding: 0; list-style: none; }
+    .people figure { margin: 0; text-align: center; }
+    .avatar { aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: #ece3d2; box-shadow: 0 0 0 1px var(--line); }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; object-position: center 22%; }
+    .people figcaption { margin-top: 14px; font-weight: 600; line-height: 1.25; font-size: .96rem; }
+    .contacts { display: flex; justify-content: center; gap: 8px; margin-top: 10px; }
+    .contacts a { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); color: var(--teal); transition: background .15s, color .15s; }
+    .contacts a:hover { background: var(--teal); color: #fff; border-color: var(--teal); }
+    .contacts svg { width: 15px; height: 15px; }
+    .contacts a[href=""] { opacity: .35; pointer-events: none; }
+
+    /* Percorso */
+    .steps { list-style: none; margin: 0; padding: 0; }
+    .step { display: grid; grid-template-columns: 80px 1fr auto; gap: 4px 24px; align-items: center; padding: 22px 0; border-top: 1px solid var(--line); }
     .step:last-child { border-bottom: 1px solid var(--line); }
-    .step .n {
-      font-family: var(--serif);
-      font-size: 1.7rem;
-      color: var(--teal);
-      line-height: 1;
-    }
-    .step h3 {
-      margin: 0;
-      font-family: var(--serif);
-      font-weight: 560;
-      font-size: 1.45rem;
-      letter-spacing: -.02em;
-    }
-    .step p { margin: 6px 0 0; color: var(--muted); grid-column: 2; }
-    .step .links { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; }
-    .step .links a { color: var(--teal); font-weight: 600; text-underline-offset: 3px; }
-    .step .state {
-      font-size: .78rem;
-      letter-spacing: .08em;
-      text-transform: uppercase;
-      font-weight: 600;
-      color: var(--teal);
-      text-align: right;
-    }
-    .step.soon .n,
-    .step.soon h3 { color: var(--faint); }
-    .step.soon p { color: #a39d94; }
-    .step.soon .state { color: var(--faint); font-weight: 500; }
+    .step .n { font-stretch: 70%; font-weight: 600; font-size: 2.2rem; line-height: 1; color: var(--teal); }
+    .step h3 { font-size: 1.55rem; }
+    .step .links { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+    .step .links a { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--teal); color: var(--teal); font-weight: 600; font-size: .86rem; text-decoration: none; transition: background .15s, color .15s; }
+    .step .links a:hover { background: var(--teal); color: #fff; }
+    .step .links a[target]::after { content: " ↗"; }
+    .step .date { grid-column: 2; font-size: .84rem; color: var(--muted); }
+    .step.soon .n, .step.soon h3 { color: #b5ab9b; }
+    .step .soon-tag { font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; padding: 5px 12px; border-radius: 999px; border: 1px dashed var(--line); color: #a39d94; }
 
-    footer {
-      background: var(--ink);
-      color: var(--cream);
-      padding: 36px 0;
-      font-size: .95rem;
-    }
+    footer { background: var(--night); color: var(--cream); padding: 36px 0; font-size: .92rem; }
     footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-    footer p { margin: 0; color: var(--cream-dim); }
-    footer a { color: var(--cream); }
+    footer p { margin: 0; color: var(--dim); }
+    footer a { color: var(--cyan); font-weight: 600; text-decoration: none; }
+
+
+
+    /* Sezioni chiare in sabbia (più scure del bianco della barra), gruppo scuro */
+    section.cream { background: #e9e2d4; }
+    .logo { width: min(100%, 260px); }
+    #gruppo { background: var(--navy); color: var(--cream); }
+    #gruppo .eyebrow { color: var(--cyan); }
+    #gruppo .avatar { background: var(--night); box-shadow: 0 0 0 1px var(--line-dark); }
+    #gruppo .contacts a { border-color: var(--line-dark); color: var(--cyan); }
+    #gruppo .contacts a:hover { background: var(--cyan); border-color: var(--cyan); color: var(--night); }
+    .step, .step:last-child { border-color: #d3c9b6; }
+
+
+    /* Foto del gruppo: si sollevano e si inclinano verso il mouse */
+    .people li { perspective: 600px; }
+    .people figure { transition: transform .35s cubic-bezier(.2, .8, .2, 1); }
+    .avatar { transition: transform .35s cubic-bezier(.2, .8, .2, 1), box-shadow .35s; transform-style: preserve-3d; will-change: transform; }
+    .avatar img { transition: transform .5s cubic-bezier(.2, .8, .2, 1); }
+    .people li:hover figure { transform: translateY(-8px); }
+    .people li:hover .avatar { box-shadow: 0 0 0 3px var(--cyan), 0 22px 40px -16px rgba(23, 195, 214, .55); }
+    .people li:hover .avatar img { transform: scale(1.08); }
+    .people figcaption { transition: color .25s; }
+    .people li:hover figcaption { color: var(--cyan); }
+    @media (prefers-reduced-motion: reduce) {
+      .people figure, .avatar, .avatar img { transition: none; }
+      .people li:hover figure, .people li:hover .avatar img { transform: none; }
+    }
+
+
+    /* Titolo lettera per lettera */
+    h1 .ch { display: inline-block; opacity: 0; transform: translateY(.35em) rotate(4deg); animation: chIn .7s cubic-bezier(.2, .8, .2, 1) forwards; }
+    @keyframes chIn { to { opacity: 1; transform: none; } }
+
+    /* Pulsante "L'ho corretto" e stato risolto */
+    .fix {
+      margin-top: 14px; width: 100%; padding: 9px 12px; border-radius: 10px; cursor: pointer;
+      font: 600 .86rem var(--font); color: var(--night); background: var(--cyan); border: 0;
+      transition: background .2s, color .2s;
+    }
+    .fix:hover { background: #4fd6e5; }
+    .fix.done { background: transparent; color: #4ade80; border: 1px solid rgba(74, 222, 128, .5); }
+    .pin.done { --pin: #4ade80; animation: none; }
+    .explain.done { border-color: rgba(74, 222, 128, .5); }
+    .hint.ok { color: #4ade80; font-weight: 600; }
+    .explain.final .who { color: #4ade80; }
+    .explain.final .who::before { background: #4ade80; }
+    .explain.final dt { color: #4ade80; }
+    .explain.final .fix { background: transparent; color: var(--cream); border: 1px solid var(--line-dark); }
+
+    /* Contatore e linea del percorso */
+    .count { display: grid; gap: 8px; min-width: 240px; font-size: .9rem; color: var(--muted); }
+    .count b { color: var(--teal); font-size: 1.1rem; }
+    .count i { display: block; height: 6px; border-radius: 6px; background: #d3c9b6; overflow: hidden; }
+    .count i span { display: block; height: 100%; width: 0; background: var(--teal); border-radius: 6px; transition: width 1.2s cubic-bezier(.2, .8, .2, 1); }
+    .timeline { position: relative; padding-left: 36px; }
+    .track { position: absolute; left: 7px; top: 0; bottom: 0; width: 2px; background: #d3c9b6; border-radius: 2px; }
+    .track span { position: absolute; left: 0; top: 0; width: 100%; height: 0; background: var(--teal); border-radius: 2px; }
+    .step { position: relative; }
+    .step::before {
+      content: ""; position: absolute; left: -36px; top: 50%; width: 16px; height: 16px; margin-top: -8px;
+      border-radius: 50%; background: #e9e2d4; border: 2px solid #c2b7a2; transition: background .3s, border-color .3s, box-shadow .3s;
+    }
+    .step:not(.soon).lit::before { background: var(--teal); border-color: var(--teal); box-shadow: 0 0 0 5px rgba(10, 138, 153, .18); }
+
+    /* Comparsa allo scroll */
+    .reveal { opacity: 0; transform: translateY(26px); transition: opacity .7s ease, transform .7s cubic-bezier(.2, .8, .2, 1); transition-delay: var(--d, 0s); }
+    .reveal.in { opacity: 1; transform: none; }
+
+    @media (prefers-reduced-motion: reduce) {
+      h1 .ch { animation: none; opacity: 1; transform: none; }
+      .reveal { opacity: 1; transform: none; transition: none; }
+    }
 
     @media (max-width: 980px) {
+      .hero-grid, .intro { grid-template-columns: 1fr; }
+      .intro { gap: 8px; }
       .people { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      .findings { grid-template-columns: 1fr; }
-      .split { grid-template-columns: 1fr; gap: 20px; }
-      .split > div:first-child { position: static; }
     }
-    @media (max-width: 760px) {
-      .menu { display: inline-block; }
-      nav {
-        display: none; position: absolute; left: 0; right: 0; top: 76px;
-        flex-direction: column; align-items: stretch; gap: 0;
-        background: var(--white); border-bottom: 1px solid var(--line);
-        padding: 8px 16px 16px;
-      }
-      header.is-open nav { display: flex; }
-      nav a { padding: 12px 8px; }
-      .hero { padding: 56px 0 48px; }
-      section { padding: 56px 0; }
-      .people { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 14px; }
-      .step { grid-template-columns: 44px 1fr; }
-      .step .state { grid-column: 2; text-align: left; margin-top: 4px; }
-      .step p, .step .links { grid-column: 2; }
+    @media (max-width: 720px) {
+      nav { display: none; }
+      section { padding: 72px 0; }
+      .pillars { grid-template-columns: 1fr; }
+      .stage { aspect-ratio: auto; height: 520px; }
+      .explain { left: 0; right: 0; width: auto; }
+      .hint { display: none; }
+      .step { grid-template-columns: 52px 1fr; }
+      .step .links, .step .soon-tag { grid-column: 2; justify-content: flex-start; justify-self: start; margin-top: 8px; }
+    }
+    @media (max-width: 520px) {
+      .wrap { padding: 0 20px; }
+      .people { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
+      .pin { animation: none; }
     }
   </style>
 </head>
 <body id="inizio">
   <a class="skip" href="#contenuto">Vai al contenuto</a>
   <header>
-    <div class="wrap bar">
-      <a class="brand" href="#inizio"><img src="assets/logo.png" alt="InterAct"></a>
-      <button class="menu" type="button" aria-expanded="false" aria-controls="nav" aria-label="Apri il menu">
-        <span></span><span></span><span></span>
-      </button>
-      <nav id="nav">
-        <a href="#problema">Problema</a>
-        <a href="#ricerca">Ricerca</a>
-        <a href="#coforma">CoForma</a>
-        <a href="#prototipo">Prototipo</a>
-        <a href="#gruppo">Gruppo</a>
-        <a href="#percorso">Percorso</a>
-      </nav>
+    <div class="wrap">
+      <div class="bar">
+        <a class="brand" href="#inizio"><img src="assets/logo.png" alt="InterAct"></a>
+        <nav>
+          <a href="#progetto">Progetto</a>
+          <a href="#gruppo">Gruppo</a>
+          <a href="#percorso">Percorso</a>
+        </nav>
+      </div>
     </div>
   </header>
 
   <main id="contenuto">
     <div class="hero">
-      <div class="wrap">
-        <p class="kicker">Fondamenti di HCI · A.A. 2026/27 · gruppo InterAct</p>
-        <h1>Co<span>Forma</span></h1>
-        <p class="tagline">Progetta, non farti progettare.</p>
-        <p class="lead">Chi realizza prototipi e montaggi chiede a un assistente come fare. La risposta arriva già chiusa: il risultato può funzionare, ma vincoli e compromessi restano nascosti.</p>
+      <div class="wrap hero-grid">
+        <div>
+          <p class="kicker"><b>InterAct</b> · Fondamenti di HCI · Politecnico di Milano</p>
+          <h1 aria-label="CoForma">Co<span class="accent">Forma</span></h1>
+          <p class="tagline">Progetta, non farti progettare.</p>
+          <p class="lead">Un’AI che non ti consegna il pezzo finito: ti mostra dove può migliorare, ti spiega perché e lascia a te la modifica.</p>
+        </div>
+
+        <div class="stage" id="stage">
+          <button class="pin" type="button" data-i="0" aria-label="Segnalazione 1">1</button>
+          <button class="pin warn" type="button" data-i="1" aria-label="Segnalazione 2">2</button>
+          <button class="pin warn" type="button" data-i="2" aria-label="Segnalazione 3">3</button>
+          <div class="explain" aria-live="polite">
+            <div class="who">CoForma spiega</div>
+            <h4 id="ex-title"></h4>
+            <dl>
+              <dt>Perché</dt><dd id="ex-why"></dd>
+              <dt>Prova tu</dt><dd id="ex-try"></dd>
+              <dt>Fonte</dt><dd id="ex-src"></dd>
+            </dl>
+            <button class="fix" type="button" id="ex-fix">L’ho corretto</button>
+          </div>
+          <span class="hint" id="hint">Trascina per ruotare · tocca i punti</span>
+        </div>
       </div>
     </div>
 
-    <section id="problema">
-      <div class="wrap split">
-        <div>
-          <p class="eyebrow">Living with AI</p>
-          <h2>Il problema</h2>
-        </div>
-        <div>
-          <div class="prose">
-            <p>Studenti, maker e giovani progettisti chiedono a ChatGPT, Gemini o Claude come realizzare un oggetto fisico: come dimensionare un pezzo, quale materiale scegliere, in che ordine montare le parti. L’assistente tende a consegnare una sequenza già chiusa. Chi la esegue può ottenere un risultato che funziona, senza essersi fatto un’idea delle forze in gioco, dei vincoli e delle alternative scartate.</p>
-            <p>È il <em>deskilling</em>, fisico e sul software. La competenza non si forma, e la responsabilità della decisione diventa opaca, perché il ragionamento resta dentro lo strumento. CoForma vuole passare da un’AI esecutrice a una guida nel flusso di progettazione: alternative modificabili, compromessi visibili e scelte giustificabili prima della stampa, del taglio o del montaggio.</p>
-          </div>
-          <p class="aside">La forma dello strumento non era decisa in partenza. Il punto di partenza è il computer; la realtà estesa resta una possibilità, non una premessa.</p>
-          <p class="eyebrow who-label">Per chi</p>
-          <ul class="who">
-            <li>Team e associazioni studentesche, dalla Formula SAE alla robotica</li>
-            <li>Studenti di Design, Ingegneria e Architettura, tra prototipi e maquette</li>
-            <li>Chi lavora in un laboratorio o in un makerspace</li>
-            <li>Giovani professionisti appena usciti dall’università</li>
-          </ul>
-        </div>
-      </div>
-    </section>
-
-    <section id="ricerca">
+    <section id="progetto" class="cream">
       <div class="wrap">
-        <p class="eyebrow">Needfinding</p>
-        <h2>Quello che le persone fanno già</h2>
-        <div class="prose">
-          <p>Abbiamo raccolto 35 risposte a un questionario e condotto cinque interviste semi-strutturate, ciascuna tra i 20 e i 60 minuti. Le domande riguardavano ciò che le persone avevano già fatto, non una soluzione da valutare.</p>
-        </div>
-        <ol class="findings">
-          <li>
-            <strong>Si parte dalla chat</strong>
-            <p>L’assistente entra come punto di partenza. Spesso, però, ci si adatta al pezzo senza aver capito il perché.</p>
-          </li>
-          <li>
-            <strong>Si resta nella chat</strong>
-            <p>Se la risposta non convince, la domanda viene riformulata lì, invece di andare a verificare altrove.</p>
-          </li>
-          <li>
-            <strong>Si impara guardando</strong>
-            <p>Video e colleghi contano più dei manuali. Il computer è il dispositivo di riferimento: quasi nessuno ha un visore.</p>
-          </li>
-        </ol>
-        <p class="close">Ne escono bisogni su alternative, spiegazioni e fiducia. Nel passo successivo li abbiamo raffinati, collegati a personas e chiusi nel nome del progetto.</p>
-      </div>
-    </section>
-
-    <section id="coforma">
-      <div class="wrap split">
-        <div>
-          <p class="eyebrow">Personas e nome</p>
-          <h2>CoForma</h2>
-          <img class="product-mark" src="assets/logo-coforma.png?v=2" alt="Logo CoForma">
-        </div>
-        <div>
-          <div class="prose">
-            <p>Abbiamo raffinato il dominio: l’AI disconnessa dal CAD lascia geometrie difficili da modificare e parametri senza fonti, nascondendo i trade-off. Un questionario di raffinamento (24 risposte) ha reso chiari fiducia bassa nei dati tecnici, il problema del blocco unico, l’omissione dell’uso dell’AI in revisione e il deskilling sui comandi del software. Un’intervista in presenza a un utente target ha approfondito il passaggio dal 2D al 3D e la richiesta di una guida, non di un automatismo cieco.</p>
-            <p>Da quattordici bisogni iniziali, filtrati per impatto, anti-deskilling e spazio HCI, restano quattro bisogni strutturali. Cinque personas li rendono concreti. Il nome <em>CoForma</em> unisce collaborazione e forma: un’AI che progetta con te, lasciandoti controllo e paternità delle scelte. Value proposition: <em>«Progetta, non farti progettare.»</em></p>
+        <div class="intro">
+          <div>
+            <p class="eyebrow">Il progetto</p>
+            <h2>Dall’AI che esegue all’AI che ti guida</h2>
+            <img class="logo" src="assets/logo-coforma.png?v=2" alt="Logo CoForma">
           </div>
-          <ol class="findings">
-            <li>
-              <strong>Modificabilità</strong>
-              <p>Intervenire in modo granulare sul modello generato, partendo da più opzioni invece di un blocco chiuso.</p>
-            </li>
-            <li>
-              <strong>Diagnosi contestuale</strong>
-              <p>Vedere sul pezzo 3D dove e perché qualcosa non funziona, come co-pilota e non come bottone magico.</p>
-            </li>
-            <li>
-              <strong>Trasparenza e competenze</strong>
-              <p>Dichiarare priorità, confrontare compromessi, capire il perché e tenere fonti e procedimenti da giustificare.</p>
-            </li>
-          </ol>
-          <p class="aside">Personas: Giulia Ferraris, Pablo Pérez, Mirko Morelli, Matteo Colombo, Sofia Rinaldi. Presentazione e schede sono nel percorso.</p>
-        </div>
-      </div>
-    </section>
-
-    <section id="prototipo">
-      <div class="wrap split">
-        <div>
-          <p class="eyebrow">Task e primi prototipi</p>
-          <h2>Dentro il CAD</h2>
-        </div>
-        <div>
-          <div class="prose">
-            <p>Un’intervista a un esperto di dominio ha confermato la direzione. Quando i vincoli sono tanti, l’AI li perde per strada; e una forma 3D non si descrive bene a parole. Per questo CoForma non è una chat, ma lavora direttamente sul modello.</p>
-            <p>Abbiamo esplorato due modalità, un plugin integrato nel software CAD e un’applicazione in realtà mista, e scelto il plugin: è lì che le persone progettano già, e permette di imparare i comandi veri dello strumento invece di delegarli.</p>
+          <div>
+            <p>Studenti, maker e giovani progettisti chiedono sempre più spesso a un assistente AI come realizzare un oggetto fisico. La risposta arriva già chiusa: il pezzo magari funziona, ma <strong>vincoli, compromessi e alternative restano nascosti</strong>, e la competenza non si forma.</p>
+            <p>CoForma lavora dentro il CAD, sul modello, e tiene l’utente al centro delle decisioni.</p>
           </div>
-          <ol class="findings">
-            <li>
-              <strong>Dichiarare le priorità</strong>
-              <p>Resistenza, tempo, estetica. Poi scegliere tra tre strategie, ognuna con i suoi pro e contro.</p>
-            </li>
-            <li>
-              <strong>Capire l’errore</strong>
-              <p>Il punto debole compare sul pezzo, con la causa e la fonte. La correzione la fa l’utente, guidato passo passo.</p>
-            </li>
-            <li>
-              <strong>Decidere con le fonti</strong>
-              <p>Confrontare i compromessi, consultare i datasheet e verificare tutto prima di esportare.</p>
-            </li>
-          </ol>
-          <p class="aside">Presentazione e prototipo sono nel percorso.</p>
         </div>
+        <ul class="pillars">
+          <li><h3>Alternative</h3><p>Più strategie con pro e contro, non un blocco unico.</p></li>
+          <li><h3>Spiegazioni</h3><p>Il problema compare sul pezzo, con la sua causa.</p></li>
+          <li><h3>Fonti</h3><p>Ogni scelta rimanda a dati verificabili.</p></li>
+        </ul>
       </div>
     </section>
 
     <section id="gruppo">
       <div class="wrap">
-        <p class="eyebrow">Ingegneria Informatica</p>
-        <h2>Il gruppo</h2>
+        <div class="head">
+          <div>
+            <p class="eyebrow">Ingegneria Informatica</p>
+            <h2>Il gruppo</h2>
+          </div>
+        </div>
         <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0">
           <symbol id="icon-github" viewBox="0 0 16 16">
             <path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/>
@@ -477,52 +348,20 @@
             <path fill="currentColor" d="M20.45 20.45h-3.55v-5.57c0-1.33-.03-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.06 2.06 0 1 1 0-4.12 2.06 2.06 0 0 1 0 4.12zM7.12 20.45H3.56V9h3.56v11.45zM22.23 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.46c.98 0 1.77-.77 1.77-1.73V1.73C24 .77 23.21 0 22.23 0z"/>
           </symbol>
         </svg>
-        <ul class="people">
-          <li>
-            <figure>
-              <div class="avatar"><img src="assets/gruppo/giovanni-lodovici.jpg" alt=""></div>
-              <figcaption>Giovanni Lodovici<span class="contacts"><a href="https://github.com/simonciniandrea" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#icon-github"/></svg>GitHub</a><a href="https://www.linkedin.com/in/giovanni-lodovici-28576b292" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#icon-linkedin"/></svg>LinkedIn</a></span></figcaption>
-            </figure>
-          </li>
-          <li>
-            <figure>
-              <div class="avatar"><img src="assets/gruppo/federico-marletta.jpg" alt=""></div>
-              <figcaption>Federico Marletta<span class="contacts"><a href="https://github.com/Feffino05" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#icon-github"/></svg>GitHub</a><a href="https://www.linkedin.com/in/federico-marletta-3b997b402" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#icon-linkedin"/></svg>LinkedIn</a></span></figcaption>
-            </figure>
-          </li>
-          <li>
-            <figure>
-              <div class="avatar"><img src="assets/gruppo/nicholas-mihali-sandu.jpg" alt=""></div>
-              <figcaption>Sandu Nicholas Mihali<span class="contacts"><a href="https://github.com/NicoMimy56" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#icon-github"/></svg>GitHub</a><a href="https://www.linkedin.com/in/sandu-nicholas-mihali/" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#icon-linkedin"/></svg>LinkedIn</a></span></figcaption>
-            </figure>
-          </li>
-          <li>
-            <figure>
-              <div class="avatar"><img src="assets/gruppo/marco-minora.jpg" alt=""></div>
-              <figcaption>Marco Minora<span class="contacts"><a href="https://github.com/MarcoMinora" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#icon-github"/></svg>GitHub</a><a href="https://www.linkedin.com/in/marco-minora-a90473252" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#icon-linkedin"/></svg>LinkedIn</a></span></figcaption>
-            </figure>
-          </li>
-          <li>
-            <figure>
-              <div class="avatar"><img src="assets/gruppo/jaime-martin-nieto.jpg" alt=""></div>
-              <figcaption>Jaime Martín Nieto<span class="contacts"><a href="https://github.com/bySerJaibot" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#icon-github"/></svg>GitHub</a><a href="https://www.linkedin.com/in/jaime-nieto-martin" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#icon-linkedin"/></svg>LinkedIn</a></span></figcaption>
-            </figure>
-          </li>
-          <li>
-            <figure>
-              <div class="avatar"><img src="assets/gruppo/andrea-simoncini.jpg" alt=""></div>
-              <figcaption>Andrea Simoncini<span class="contacts"><a href="https://github.com/simonciniandrea" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#icon-github"/></svg>GitHub</a><a href="https://www.linkedin.com/in/andrea-simoncini-817248441" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#icon-linkedin"/></svg>LinkedIn</a></span></figcaption>
-            </figure>
-          </li>
-        </ul>
+        <ul class="people" id="people"></ul>
       </div>
     </section>
 
-    <section id="percorso">
+    <section id="percorso" class="cream">
       <div class="wrap">
-        <p class="eyebrow">Le consegne</p>
-        <h2>Il percorso</h2>
-        <ol class="steps" id="steps"></ol>
+        <div class="head">
+          <div>
+            <p class="eyebrow">Le consegne</p>
+            <h2>Il percorso</h2>
+          </div>
+          <div class="count" id="count"><span><b id="count-n">0</b> di <span id="count-t">0</span> consegne pubblicate</span><i><span id="count-bar"></span></i></div>
+        </div>
+        <div class="timeline"><div class="track"><span id="track-fill"></span></div><ol class="steps" id="steps"></ol></div>
       </div>
     </section>
   </main>
@@ -530,103 +369,481 @@
   <footer>
     <div class="wrap">
       <p>CoForma · InterAct · Fondamenti di HCI · Politecnico di Milano</p>
-      <a href="https://github.com/NicoMimy56/Progetto-Human-Computer-Interaction" target="_blank" rel="noopener">Repository</a>
+      <a href="https://github.com/NicoMimy56/Progetto-Human-Computer-Interaction" target="_blank" rel="noopener">Repository GitHub ↗</a>
     </div>
   </footer>
 
   <script>
-    const menu = document.querySelector(".menu");
-    const header = document.querySelector("header");
+    /* Gruppo: lasciare github "" se il link non è disponibile (pulsante disattivato). */
+    const gruppo = [
+      { nome: "Giovanni Lodovici", foto: "giovanni-lodovici.jpg", github: "", linkedin: "https://www.linkedin.com/in/giovanni-lodovici-28576b292" },
+      { nome: "Federico Marletta", foto: "federico-marletta.jpg", github: "https://github.com/Feffino05", linkedin: "https://www.linkedin.com/in/federico-marletta-3b997b402" },
+      { nome: "Sandu Nicholas Mihali", foto: "nicholas-mihali-sandu.jpg", github: "https://github.com/NicoMimy56", linkedin: "https://www.linkedin.com/in/sandu-nicholas-mihali/" },
+      { nome: "Marco Minora", foto: "marco-minora.jpg", github: "https://github.com/MarcoMinora", linkedin: "https://www.linkedin.com/in/marco-minora-a90473252" },
+      { nome: "Jaime Martín Nieto", foto: "jaime-martin-nieto.jpg", github: "https://github.com/bySerJaibot", linkedin: "https://www.linkedin.com/in/jaime-nieto-martin" },
+      { nome: "Andrea Simoncini", foto: "andrea-simoncini.jpg", github: "https://github.com/simonciniandrea", linkedin: "https://www.linkedin.com/in/andrea-simoncini-817248441" }
+    ];
+    const icon = (id) => `<svg aria-hidden="true"><use href="#icon-${id}"/></svg>`;
+    document.getElementById("people").innerHTML = gruppo.map((p) => `
+      <li><figure>
+        <div class="avatar"><img src="assets/gruppo/${p.foto}" alt="" loading="lazy"></div>
+        <figcaption>${p.nome}
+          <span class="contacts">
+            <a href="${p.github}" target="_blank" rel="noopener" aria-label="GitHub di ${p.nome}">${icon("github")}</a>
+            <a href="${p.linkedin}" target="_blank" rel="noopener" aria-label="LinkedIn di ${p.nome}">${icon("linkedin")}</a>
+          </span>
+        </figcaption>
+      </figure></li>`).join("");
 
-    function setMenu(open) {
-      header.classList.toggle("is-open", open);
-      menu.setAttribute("aria-expanded", String(open));
-      menu.setAttribute("aria-label", open ? "Chiudi il menu" : "Apri il menu");
+
+    /* Inclinazione delle foto seguendo il mouse */
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches && matchMedia("(hover: hover)").matches) {
+      document.querySelectorAll(".people li").forEach((li) => {
+        const av = li.querySelector(".avatar");
+        li.addEventListener("pointermove", (e) => {
+          const r = av.getBoundingClientRect();
+          const x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+          av.style.transform = `rotateY(${x * 22}deg) rotateX(${-y * 22}deg)`;
+        });
+        li.addEventListener("pointerleave", () => { av.style.transform = ""; });
+      });
     }
 
-    menu.addEventListener("click", () => setMenu(!header.classList.contains("is-open")));
-    document.getElementById("nav").addEventListener("click", (event) => {
-      if (event.target.closest("a")) setMenu(false);
-    });
-
     /*
-      Dopo ogni consegna compilare i link.
+      Dopo ogni consegna compilare data e link.
       Per i PDF locali usare percorsi dalla radice del sito.
       Se non ci sono link, il passo resta "In programma".
     */
     const consegne = [
       {
-        titolo: "Needfinding",
-        descrizione: "Individuazione dei bisogni, questionario e interviste.",
-        data: "12 ottobre 2026",
+        titolo: "Needfinding", data: "12 ottobre 2026",
         links: [
           { href: "https://www.canva.com/design/DAHXWDH3ePY/3lJc8jhLtZtCvV5FqZtxFg/view", testo: "Presentazione", esterno: true },
           { href: "Consegne/C1-Needfinding/01-Documenti/C1_Relazione.pdf", testo: "Relazione" }
         ]
       },
       {
-        titolo: "Personas e identificazione del nome",
-        descrizione: "Raffinamento dei bisogni, personas, soluzioni preliminari e nome CoForma.",
-        data: "ottobre 2026",
+        titolo: "Personas e nome", data: "ottobre 2026",
         links: [
           { href: "Consegne/C2-Personas/C2%20-%20Presentazione.pdf", testo: "Presentazione" },
           { href: "Consegne/C2-Personas/Materiali/Personas-InterAct.pdf", testo: "Personas" }
         ]
       },
       {
-        titolo: "Task, storyboard e primi prototipi",
-        descrizione: "Task, storyboard e due prototipi a bassa fedeltà; scelta del plugin CAD.",
-        data: "16 novembre 2026",
+        titolo: "Task, storyboard e primi prototipi", data: "16 novembre 2026",
         links: [
           { href: "Consegne/C3-TaskStoryboardPrimiPrototipi/C3-Presentazione.pdf", testo: "Presentazione" },
           { href: "https://www.figma.com/design/aj2TLUAVHHHPSVeftBzuVg/Prototipo-1---Plugin?node-id=0-1", testo: "Prototipo", esterno: true }
         ]
       },
-      {
-        titolo: "Prototipo a media fedeltà",
-        descrizione: "Raffinamento e prototipo a media fedeltà.",
-        data: "",
-        links: []
-      },
-      {
-        titolo: "Valutazione euristica",
-        descrizione: "Valutazione euristica del prototipo di un altro gruppo.",
-        data: "",
-        links: []
-      },
-      {
-        titolo: "User testing e report finale",
-        descrizione: "User testing, raffinamento del prototipo e report finali.",
-        data: "",
-        links: []
-      }
+      { titolo: "Prototipo a media fedeltà", data: "", links: [] },
+      { titolo: "Valutazione euristica", data: "", links: [] },
+      { titolo: "User testing e report finale", data: "", links: [] }
     ];
-
-    const steps = document.getElementById("steps");
-
-    function link(href, testo, esterno) {
-      if (!href) return "";
-      const extra = esterno ? ' target="_blank" rel="noopener"' : "";
-      return `<a href="${href}"${extra}>${testo}</a>`;
-    }
-
-    consegne.forEach((c, i) => {
-      const voci = c.links || [];
+    document.getElementById("steps").innerHTML = consegne.map((c, i) => {
+      const voci = (c.links || []).filter((l) => l.href);
       const pronta = voci.length > 0;
-      const links = voci
-        .map((l) => link(l.href, l.testo, Boolean(l.esterno)))
-        .filter(Boolean)
-        .join("");
-      const stato = pronta ? "Pubblicata" + (c.data ? " · " + c.data : "") : "In programma";
-      steps.insertAdjacentHTML("beforeend", `
+      const links = voci.map((l) => `<a href="${l.href}"${l.esterno ? ' target="_blank" rel="noopener"' : ""}>${l.testo}</a>`).join("");
+      return `
         <li class="step${pronta ? "" : " soon"}">
           <span class="n">${String(i + 1).padStart(2, "0")}</span>
           <h3>${c.titolo}</h3>
-          <span class="state">${stato}</span>
-          <p>${c.descrizione}</p>
-          ${links ? `<div class="links">${links}</div>` : ""}
-        </li>
-      `);
+          ${pronta ? `<div class="links">${links}</div>` : `<span class="soon-tag">In programma</span>`}
+          ${pronta && c.data ? `<span class="date">${c.data}</span>` : ""}
+        </li>`;
+    }).join("");
+
+    /* Titolo: lettere una per una */
+    (() => {
+      const h1 = document.querySelector("h1");
+      let k = 0;
+      const wrap = (node) => {
+        [...node.childNodes].forEach((ch) => {
+          if (ch.nodeType === 3) {
+            const frag = document.createDocumentFragment();
+            [...ch.textContent].forEach((c) => {
+              const s = document.createElement("span");
+              s.className = "ch"; s.textContent = c; s.setAttribute("aria-hidden", "true");
+              s.style.animationDelay = (0.15 + k++ * 0.06) + "s";
+              frag.appendChild(s);
+            });
+            ch.replaceWith(frag);
+          } else wrap(ch);
+        });
+      };
+      wrap(h1);
+    })();
+
+    /* Comparsa allo scroll, con piccolo sfalsamento nei gruppi */
+    (() => {
+      const groups = [".intro > div", ".pillars li", "#gruppo .head", ".people li", "#percorso .head", ".step"];
+      groups.forEach((sel) => document.querySelectorAll(sel).forEach((el, i) => {
+        el.classList.add("reveal"); el.style.setProperty("--d", (i % 6) * 0.08 + "s");
+      }));
+      const io = new IntersectionObserver((es) => es.forEach((e) => {
+        if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+      }), { threshold: .15 });
+      document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+    })();
+
+    /* Percorso: contatore e linea che si riempie scorrendo */
+    (() => {
+      const pubbl = consegne.filter((c) => (c.links || []).some((l) => l.href)).length;
+      document.getElementById("count-t").textContent = consegne.length;
+      const n = document.getElementById("count-n"), bar = document.getElementById("count-bar");
+      const box = document.getElementById("count");
+      new IntersectionObserver((es, o) => es.forEach((e) => {
+        if (!e.isIntersecting) return;
+        o.disconnect();
+        bar.style.width = (pubbl / consegne.length * 100) + "%";
+        let k = 0; const tick = () => { n.textContent = k; if (k++ < pubbl) setTimeout(tick, 220); }; tick();
+      }), { threshold: .6 }).observe(box);
+
+      const tl = document.querySelector(".timeline"), fill = document.getElementById("track-fill");
+      const steps = [...document.querySelectorAll(".step")];
+      const lastPub = steps.filter((s) => !s.classList.contains("soon")).pop();
+      const update = () => {
+        const r = tl.getBoundingClientRect();
+        const mid = innerHeight * .6;
+        let max = lastPub ? lastPub.offsetTop + lastPub.offsetHeight / 2 : 0;
+        const y = Math.max(0, Math.min(mid - r.top, max));
+        fill.style.height = y + "px";
+        steps.forEach((s) => s.classList.toggle("lit", s.offsetTop + s.offsetHeight / 2 <= y + 1));
+      };
+      addEventListener("scroll", update, { passive: true }); addEventListener("resize", update); update();
+    })();
+
+    /* Segnalazioni d'esempio sul pezzo 3D */
+    window.SEGNALAZIONI = [
+      {
+        titolo: "Dente troppo sottile alla base",
+        perche: "Sotto carico la flessione si concentra alla radice del dente: con questo spessore il pezzo stampato rischia di rompersi lì.",
+        prova: "Aumenta lo spessore del dente o aggiungi un raccordo alla base con il comando Fillet.",
+        fonte: "Datasheet del materiale, resistenza a flessione"
+      },
+      {
+        titolo: "Foro senza tolleranza",
+        perche: "In stampa 3D i fori tendono a uscire più stretti del disegno: l’albero potrebbe non entrare.",
+        prova: "Allarga il foro di qualche decimo di millimetro e stampa prima un piccolo provino.",
+        fonte: "Guida alle tolleranze della stampante"
+      },
+      {
+        titolo: "Spigolo vivo sul mozzo",
+        perche: "Gli spigoli netti concentrano le tensioni e sono il primo punto in cui nascono le cricche.",
+        prova: "Smussa o raccorda lo spigolo tra mozzo e corpo dell’ingranaggio.",
+        fonte: "Manuale di progettazione meccanica, concentrazione delle tensioni"
+      }
+    ];
+  </script>
+
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" } }
+  </script>
+  <script type="module">
+    const stage = document.getElementById("stage");
+    const pins = [...stage.querySelectorAll(".pin")];
+    const S = window.SEGNALAZIONI;
+
+    const fixed = [false, false, false];
+    let current = 0, onFocus = () => {};
+    const fixBtn = document.getElementById("ex-fix"), explain = stage.querySelector(".explain"), hint = document.getElementById("hint");
+    function paintFix() {
+      fixBtn.classList.toggle("done", fixed[current]);
+      fixBtn.textContent = fixed[current] ? "✓ Corretto da te" : "L’ho corretto";
+      explain.classList.toggle("done", fixed[current]);
+      pins.forEach((p, k) => p.classList.toggle("done", fixed[k]));
+      window.__onFix && window.__onFix(fixed);
+    }
+    const exBody = explain.querySelector("dl"), exTitle = document.getElementById("ex-title");
+    let complete = false;
+    function finish() {
+      complete = true;
+      explain.classList.add("done", "final");
+      exTitle.textContent = "Pezzo pronto per la stampa";
+      exBody.innerHTML = "<dt>Cosa</dt><dd>Hai corretto tutti e tre i punti: ora l’ingranaggio regge, monta e fa presa.</dd><dt>Chi</dt><dd>Tu. Ogni modifica è tua e sai spiegare perché l’hai fatta.</dd>";
+      fixBtn.classList.remove("done");
+      fixBtn.textContent = "↺ Ricomincia";
+      hint.classList.add("ok"); hint.textContent = "✓ Progettato da te";
+      window.__party && window.__party(true);
+    }
+    function restart() {
+      complete = false;
+      fixed.fill(false);
+      explain.classList.remove("final");
+      exBody.innerHTML = '<dt>Perché</dt><dd id="ex-why"></dd><dt>Prova tu</dt><dd id="ex-try"></dd><dt>Fonte</dt><dd id="ex-src"></dd>';
+      hint.classList.remove("ok"); hint.textContent = "Trascina per ruotare · tocca i punti";
+      window.__party && window.__party(false);
+      select(0, false);
+    }
+    fixBtn.addEventListener("click", () => {
+      if (complete) return restart();
+      fixed[current] = !fixed[current];
+      paintFix();
+      if (fixed.every(Boolean)) return setTimeout(finish, 450);
+      // passa da solo alla prossima segnalazione da correggere
+      const next = fixed.findIndex((f) => !f);
+      if (fixed[current] && next >= 0) setTimeout(() => select(next), 650);
+    });
+    function select(i, focus = true) {
+      current = i;
+      if (focus) onFocus(i);
+      paintFix();
+      pins.forEach((p, k) => p.classList.toggle("on", k === i));
+      document.getElementById("ex-title").textContent = S[i].titolo;
+      document.getElementById("ex-why").textContent = S[i].perche;
+      document.getElementById("ex-try").textContent = S[i].prova;
+      document.getElementById("ex-src").textContent = S[i].fonte;
+    }
+    pins.forEach((p, i) => p.addEventListener("click", () => { if (!complete) select(i); }));
+    select(0, false);
+
+    let THREE;
+    try {
+      THREE = await import("three");
+      const test = document.createElement("canvas");
+      if (!(test.getContext("webgl2") || test.getContext("webgl"))) throw new Error("no webgl");
+    } catch (e) {
+      stage.classList.add("no3d");
+      pins.forEach((p) => p.remove());
+      throw e;
+    }
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    stage.prepend(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(32, 1, .1, 100);
+    camera.position.set(0, 0, 9.5);
+
+    scene.add(new THREE.HemisphereLight(0xdff6ff, 0x0b1c33, 1.4));
+    const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(4, 5, 6); scene.add(key);
+    const rim = new THREE.DirectionalLight(0x17c3d6, 2.5); rim.position.set(-5, -2, -4); scene.add(rim);
+
+    /* Ingranaggio: profilo 2D con denti, foro centrale, estruso */
+    const Z = 18, R = 1.75, Rr = 1.48, depth = .42;
+    const thin = 6; // dente segnalato, più sottile
+    function gearShape(Z, R, Rr, thinIdx = -1) {
+      const shape = new THREE.Shape(), step = (Math.PI * 2) / Z;
+      for (let i = 0; i < Z; i++) {
+        const a = i * step;
+        const w = i === thinIdx ? .14 : .22, t = i === thinIdx ? .09 : .15;
+        const pts = [[Rr, a - step * w - step * .12], [R, a - step * t], [R, a + step * t], [Rr, a + step * w + step * .12]];
+        pts.forEach(([r, ang], k) => {
+          const x = Math.cos(ang) * r, y = Math.sin(ang) * r;
+          (i === 0 && k === 0) ? shape.moveTo(x, y) : shape.lineTo(x, y);
+        });
+      }
+      shape.closePath();
+      return shape;
+    }
+    const shape = gearShape(Z, R, Rr, thin);
+    const hole = new THREE.Path(); hole.absarc(0, 0, .42, 0, Math.PI * 2, true); shape.holes.push(hole);
+    for (let k = 0; k < 5; k++) {           // alleggerimenti
+      const a = k / 5 * Math.PI * 2 + .3, c = new THREE.Path();
+      c.absarc(Math.cos(a) * .98, Math.sin(a) * .98, .2, 0, Math.PI * 2, true); shape.holes.push(c);
+    }
+    const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: .03, bevelSize: .02, bevelSegments: 2, curveSegments: 40 });
+    geo.translate(0, 0, -depth / 2);
+
+    const hubShape = new THREE.Shape(); hubShape.absarc(0, 0, .68, 0, Math.PI * 2, false);
+    const hh = new THREE.Path(); hh.absarc(0, 0, .42, 0, Math.PI * 2, true); hubShape.holes.push(hh);
+    const hubGeo = new THREE.ExtrudeGeometry(hubShape, { depth: .34, bevelEnabled: false, curveSegments: 48 });
+    hubGeo.translate(0, 0, depth / 2);
+
+    const mat = new THREE.MeshStandardMaterial({ color: 0xe9e2d4, roughness: .55, metalness: .08 });
+    const gear = new THREE.Group();
+    gear.add(new THREE.Mesh(geo, mat), new THREE.Mesh(hubGeo, mat));
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), new THREE.LineBasicMaterial({ color: 0x0a8a99, transparent: true, opacity: .35 }));
+    gear.add(edges);
+
+    /* Zone evidenziate */
+    const zone = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .55, depthTest: false });
+    const toothA = (thin / Z) * Math.PI * 2;
+    const anchors = [
+      new THREE.Vector3(Math.cos(toothA) * 1.62, Math.sin(toothA) * 1.62, depth / 2 + .03),
+      new THREE.Vector3(.3, .3, depth / 2 + .35),
+      new THREE.Vector3(-.48, -.48, depth / 2 + .34)
+    ];
+    const zoneMeshes = [
+      new THREE.Mesh(new THREE.CircleGeometry(.2, 32), zone(0xff5a5f)),
+      new THREE.Mesh(new THREE.RingGeometry(.4, .47, 48), zone(0xffb547)),
+      new THREE.Mesh(new THREE.RingGeometry(.64, .7, 48, 1, Math.PI, Math.PI / 2), zone(0xffb547))
+    ];
+    zoneMeshes[0].position.copy(anchors[0]);
+    zoneMeshes[1].position.set(0, 0, depth / 2 + .35);
+    zoneMeshes[2].position.set(0, 0, depth / 2 + .345);
+    zoneMeshes.forEach((m) => { m.renderOrder = 2; gear.add(m); });
+
+    gear.rotation.set(-.3, .3, 0);
+    const holder = new THREE.Group(), assembly = new THREE.Group();
+    assembly.add(gear); holder.add(assembly); scene.add(holder);
+    let tilt = gear;                         // oggetto che riceve l'inclinazione (x, y)
+
+    /* Rotazione: trascinamento + leggero movimento automatico */
+    let dragging = false, lx = 0, ly = 0, vx = 0, vy = 0, idle = 0;
+    const base = { x: -.3, y: .3, z: 0 };
+    /* Al clic su una segnalazione l'ingranaggio porta quel punto in alto a sinistra, ben visibile */
+    const pinAngle = [toothA, Math.PI / 4, Math.PI * 1.25];
+    let focusing = 0;
+    onFocus = (i) => {
+      let z = Math.PI * .75 - pinAngle[i];
+      const cur = gear.rotation.z;
+      z += Math.round((cur - z) / (Math.PI * 2)) * Math.PI * 2;
+      Object.assign(base, { x: -.12, y: .15, z });
+      focusing = 1.6; idle = 3; vx = vy = 0;
+    };
+    const green = new THREE.Color(0x4ade80), cols = zoneMeshes.map((m) => m.material.color.clone());
+    window.__onFix = (f) => zoneMeshes.forEach((m, k) => m.material.color.copy(f[k] ? green : cols[k]));
+    const c = renderer.domElement;
+    c.addEventListener("pointerdown", (e) => { dragging = true; focusing = 0; lx = e.clientX; ly = e.clientY; c.setPointerCapture(e.pointerId); });
+    c.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      vy = (e.clientX - lx) * .008; vx = (e.clientY - ly) * .008;
+      tilt.rotation.y += vy; tilt.rotation.x += vx; lx = e.clientX; ly = e.clientY; idle = 0;
+    });
+    c.addEventListener("pointerup", () => { dragging = false; });
+
+
+    /* ---------- Completamento: ristampa strato per strato + secondo ingranaggio ---------- */
+    const view = {};
+    let party = false, pt = 0, camK = 0, zoneFade = 1, spin = 0;
+    renderer.localClippingEnabled = true;
+    const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 100);
+    [mat, edges.material].forEach((m) => { m.clippingPlanes = [clip]; });
+    const nozzle = new THREE.Mesh(new THREE.BoxGeometry(5.2, .025, .9),
+      new THREE.MeshBasicMaterial({ color: 0x17c3d6, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+    scene.add(nozzle);
+
+    const Z2 = 10, rp1 = (R + Rr) / 2, rp2 = rp1 * Z2 / Z, add = (R - Rr) / 2;
+    const g2shape = gearShape(Z2, rp2 + add, rp2 - add);
+    const h2 = new THREE.Path(); h2.absarc(0, 0, .26, 0, Math.PI * 2, true); g2shape.holes.push(h2);
+    const g2geo = new THREE.ExtrudeGeometry(g2shape, { depth, bevelEnabled: true, bevelThickness: .03, bevelSize: .02, bevelSegments: 2, curveSegments: 32 });
+    g2geo.translate(0, 0, -depth / 2);
+    const mat2 = new THREE.MeshStandardMaterial({ color: 0x17c3d6, roughness: .45, metalness: .1, transparent: true, opacity: 0 });
+    const gear2 = new THREE.Mesh(g2geo, mat2);
+    const phi = THREE.MathUtils.degToRad(38), cd = rp1 + rp2;
+    gear2.visible = false; assembly.add(gear2);
+    let theta1_0 = 0, theta2_0 = 0;
+    const box = new THREE.Box3();
+    let printFrom = 0, printTo = 0;
+
+    function startParty() {
+      party = true; pt = 0; focusing = 0; vx = vy = 0;
+      pins.forEach((p) => p.style.visibility = "hidden");
+      // l'inclinazione passa al gruppo, l'ingranaggio gira solo sul proprio asse
+      assembly.rotation.set(gear.rotation.x, gear.rotation.y, 0);
+      gear.rotation.x = gear.rotation.y = 0;
+      tilt = assembly;
+      holder.updateMatrixWorld(true);
+      box.setFromObject(gear);
+      printFrom = box.min.y - .05; printTo = box.max.y + .05;
+      clip.constant = printFrom;
+      theta1_0 = gear.rotation.z; spin = 0;
+      const s1 = (phi - theta1_0) / (Math.PI * 2 / Z);
+      theta2_0 = phi + Math.PI - (Math.PI * 2 / Z2) * (.5 - s1);
+      gear2.rotation.z = theta2_0;
+      gear2.position.set(Math.cos(phi) * (cd + 2.5), Math.sin(phi) * (cd + 2.5), 0);
+      gear2.visible = true; mat2.opacity = 0;
+    }
+    function stopParty() {
+      party = false; camK = 0; zoneFade = 1;
+      clip.constant = 100; nozzle.material.opacity = 0;
+      gear2.visible = false;
+      gear.rotation.x = assembly.rotation.x; gear.rotation.y = assembly.rotation.y;
+      assembly.rotation.set(0, 0, 0); tilt = gear;
+      pins.forEach((p) => p.style.visibility = "");
+      resize();
+    }
+    const ease = (x) => 1 - Math.pow(1 - Math.min(Math.max(x, 0), 1), 3);
+    function stepParty(dt) {
+      pt += dt;
+      zoneFade = Math.max(0, 1 - pt * 2);
+      // 1) si gira di fronte
+      const f = ease(pt / .9);
+      assembly.rotation.x += (-.18 - assembly.rotation.x) * .06 * (pt < 1.2 ? 1 : .4);
+      assembly.rotation.y += (.22 - assembly.rotation.y) * .06 * (pt < 1.2 ? 1 : .4);
+      // 2) ristampa strato per strato
+      const p = (pt - .7) / 2.2;
+      if (pt > .7 && p <= 1) {
+        holder.updateMatrixWorld(true);
+        clip.constant = printFrom + (printTo - printFrom) * ease(p);
+        nozzle.position.set(holder.position.x, clip.constant, .2);
+        nozzle.material.opacity = .9 * Math.sin(Math.min(p, 1) * Math.PI);
+      } else if (p > 1) { clip.constant = 100; nozzle.material.opacity = 0; }
+      // 3) zoom indietro e arrivo del secondo ingranaggio
+      camK = ease((pt - 2.6) / 1.2);
+      camera.position.z = view.z + (view.pz - view.z) * camK;
+      holder.position.x = view.x + (view.px - view.x) * camK;
+      const a = ease((pt - 2.9) / 1.1);
+      const dist = cd + 2.5 * (1 - a);
+      gear2.position.set(Math.cos(phi) * dist, Math.sin(phi) * dist, 0);
+      mat2.opacity = a;
+      // 4) gli ingranaggi girano insieme, sempre in presa
+      const w = ease((pt - 3.8) / 1.5) * .55;
+      spin += w * dt;
+      gear.rotation.z = theta1_0 + spin;
+      gear2.rotation.z = theta2_0 - spin * Z / Z2;
+      if (a < 1) gear2.rotation.z -= (1 - a) * 1.2;  // entra ruotando
+    }
+    window.__party = (on) => on ? startParty() : stopParty();
+
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function resize() {
+      const { width, height } = stage.getBoundingClientRect();
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      const narrow = width < 520;
+      view.narrow = narrow;
+      view.z = narrow ? 14 : 10; view.x = narrow ? 0 : -.55; view.y = narrow ? 1.9 : .55;
+      view.pz = narrow ? 18 : 13; view.px = narrow ? -.7 : -.55;
+      const p = party ? 1 : 0;
+      camera.position.z = view.z + (view.pz - view.z) * p * camK;
+      holder.position.set(view.x + (view.px - view.x) * p * camK, view.y, 0);
+      camera.updateProjectionMatrix();
+    }
+    new ResizeObserver(resize).observe(stage); resize();
+
+    const v = new THREE.Vector3(), n = new THREE.Vector3(), toCam = new THREE.Vector3(), q = new THREE.Quaternion();
+    let t = 0, last = performance.now();
+    renderer.setAnimationLoop(() => {
+      const now = performance.now(), dt = Math.min((now - last) / 1000, .05); last = now;
+      t += dt;
+      if (!dragging) {
+        idle += dt;
+        vx *= .92; vy *= .92;
+        tilt.rotation.x += vx; tilt.rotation.y += vy;
+        if (party) {
+          stepParty(dt);
+        } else if (focusing > 0) {                    // rotazione verso il punto selezionato
+          focusing -= dt;
+          const k = reduce ? 1 : .07;
+          tilt.rotation.x += (base.x - tilt.rotation.x) * k;
+          tilt.rotation.y += (base.y - tilt.rotation.y) * k;
+          gear.rotation.z += (base.z - gear.rotation.z) * k;
+        } else if (idle > 2.5 && !reduce) {    // leggera oscillazione attorno alla vista
+          const ty = base.y + Math.sin(t * .35) * .3, tx = base.x + Math.sin(t * .27) * .1;
+          tilt.rotation.y += (ty - tilt.rotation.y) * .02;
+          tilt.rotation.x += (tx - tilt.rotation.x) * .02;
+          gear.rotation.z += (base.z - gear.rotation.z) * .02;
+        }
+      }
+      if (party && dragging) stepParty(dt);
+      zoneMeshes.forEach((m, i) => m.material.opacity = (party ? zoneFade : 1) * (.4 + Math.sin(t * 3 + i) * .18));
+      renderer.render(scene, camera);
+
+      /* Posiziona i pin HTML sui punti 3D */
+      const { width, height } = stage.getBoundingClientRect();
+      holder.updateMatrixWorld();
+      n.set(0, 0, 1).applyQuaternion(gear.getWorldQuaternion(q));
+      anchors.forEach((a, i) => {
+        v.copy(a).applyMatrix4(gear.matrixWorld);
+        toCam.copy(camera.position).sub(v).normalize();
+        pins[i].classList.toggle("away", n.dot(toCam) < .05);
+        v.project(camera);
+        pins[i].style.left = `${(v.x * .5 + .5) * width}px`;
+        pins[i].style.top = `${(-v.y * .5 + .5) * height}px`;
+      });
     });
   </script>
 </body>
