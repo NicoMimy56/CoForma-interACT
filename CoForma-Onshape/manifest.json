@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "CoForma per Onshape",
+  "version": "0.2.0",
+  "description": "Prototipo di CoForma (interACT): il pannello del prototipo Figma sopra il Part Studio di Onshape.",
+  "icons": {
+    "128": "icon.png"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://api.anthropic.com/*",
+    "https://api.openai.com/*",
+    "https://generativelanguage.googleapis.com/*",
+    "http://localhost:8000/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://cad.onshape.com/*",
+        "https://*.onshape.com/*"
+      ],
+      "js": [
+        "estensione/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "index.html",
+        "icon.png"
+      ],
+      "matches": [
+        "https://cad.onshape.com/*",
+        "https://*.onshape.com/*"
+      ]
+    }
+  ]
+}

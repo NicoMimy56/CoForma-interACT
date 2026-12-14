@@ -1,0 +1,2369 @@
+// CoForma · interfaccia del pannello, con la struttura del prototipo Figma:
+// Vincoli → Strategie → Analisi → Confronto → Esportazione, più la Chat.
+// Dipende da onshape.js, analisi.js, regole.js, data.js ed esporta.js.
+//
+// Chi fa cosa:
+// - una strategia la applica CoForma, solo quando la persona la seleziona: aggiunge in
+//   Onshape una feature Move face per ogni gruppo di pareti, la verifica e si può annullare;
+// - i punti dell'Analisi li sistema la persona: CoForma guida il comando passo per passo
+//   e poi ricontrolla il pezzo.
+// Funziona anche senza Onshape (anteprima sull'ingranaggio d'esempio), senza server,
+// con chiavi solo in lettura e su una versione: in quei casi non scrive sul modello e lo dice.
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+// Elemento con figli (testo o nodi); i testi sono sempre testo, mai HTML
+function h(tag, className, ...figli) {
+  const node = el(tag, className);
+  figli.flat().forEach((f) => { if (f != null && f !== false) node.append(f instanceof Node ? f : String(f)); });
+  return node;
+}
+function bottone(testo, classe, azione) {
+  const b = el('button', classe, testo);
+  b.type = 'button';
+  if (azione) b.addEventListener('click', azione);
+  return b;
+}
+function link(url, testo) {
+  const a = el('a', 'source-link', testo);
+  a.href = url;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  return a;
+}
+
+const num = (v, d = 1) => (v == null || !Number.isFinite(v) ? '—' : v.toLocaleString('it-IT', { maximumFractionDigits: d }));
+const mmT = (v) => `${num(v, 2)} mm`;
+const euro = (v) => `${v.toFixed(2).replace('.', ',')} €`;
+const ora = (d) => d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+const profiloNome = (p) => (p ? `${p.materiale} · ${p.riempimento}% · ${p.perimetri} perimetri · layer ${num(p.layer, 2)} mm` : 'standard (3 perimetri)');
+
+/* —— Memoria del browser: comandi imparati, calibrazione 1:1, ipotesi €/kg e flusso —— */
+const MEMORIA = 'coforma.pannello.v2';
+const memoria = (() => {
+  try { return JSON.parse(localStorage.getItem(MEMORIA)) || {}; } catch { return {}; }
+})();
+function salvaMemoria() {
+  try { localStorage.setItem(MEMORIA, JSON.stringify(memoria)); } catch { /* memoria non disponibile: si va avanti */ }
+}
+memoria.comandi = memoria.comandi || [];
+memoria.ipotesi = memoria.ipotesi || {};
+Object.entries(memoria.ipotesi).forEach(([m, v]) => {
+  if (!MATERIALI[m]) return;
+  if (Number(v.prezzo) > 0) MATERIALI[m].prezzo = Number(v.prezzo);
+  if (Number(v.flusso) > 0) MATERIALI[m].flusso = Number(v.flusso);
+});
+
+/* —— Stato —— */
+const state = {
+  tab: 'vincoli',
+  priorita: { ...PRIORITA_DEFAULT },
+  uso: 'carico',
+  generate: false,
+  modificaVincoli: false,
+  applicando: null, // id della strategia che si sta applicando
+  scelta: null, // strategia applicata: { id, nome, modo, fatte, featureIds, consigliata, forzata, quando, ... }
+  profilo: null, // profilo di stampa in uso
+  prova: null, // profilo in prova nel Confronto
+  bloccati: new Set(),
+  attivo: null, // punto aperto nell'Analisi
+  guida: null, // { id, passo, esito }
+  risolti: new Map(), // id → { numero, w, da, prima, dopo, quando, simulato }
+  ignorati: new Map(), // id → { numero, w, motivo }
+  numeri: new Map(), // id del punto aperto → numero (1 = il più grave)
+  history: [],
+  scala: false,
+  gate: [false, false, false],
+  esportato: false,
+  pezzoKey: null,
+};
+
+let avvisi = []; // punti dell'Analisi con il profilo in uso
+let strategie = []; // le tre strategie calcolate sul pezzo
+let esempio = null; // analisi dell'ingranaggio d'esempio (modello/ingranaggio-z24.json)
+let apiLoading = false;
+const tipiNoti = new Map(); // tipo riconosciuto (es. ingranaggio) per ogni pezzo
+const chiavePezzo = () => (pezzoReale() ? [Onshape.ctx.documentId, Onshape.ctx.elementId].join('/') : 'esempio');
+/* —— Memoria interna per l'AI ——
+   Diario di tutto quello che la persona fa e decide nel pannello (e di cosa risponde
+   CoForma). Non si mostra: va all'AI con ogni messaggio della Chat, così sa già cosa è
+   successo e da dove ripartire. Resta nel browser, un diario per pezzo; le voci delle
+   sessioni precedenti sono segnate come tali. */
+const DIARIO = 'coforma.diario.v1';
+const SESSIONE = Date.now().toString(36);
+const MAX_DIARIO = 150;
+const chiaveDiario = () => (Onshape.ctx.documentId ? `${Onshape.ctx.documentId}/${Onshape.ctx.elementId}` : 'esempio');
+let diario = [];
+function caricaDiario() {
+  try { diario = (JSON.parse(localStorage.getItem(DIARIO)) || {})[chiaveDiario()] || []; } catch { diario = []; }
+}
+function salvaDiario() {
+  try {
+    const tutti = JSON.parse(localStorage.getItem(DIARIO)) || {};
+    tutti[chiaveDiario()] = diario;
+    const chiavi = Object.keys(tutti);
+    if (chiavi.length > 20) chiavi.slice(0, chiavi.length - 20).forEach((k) => delete tutti[k]);
+    localStorage.setItem(DIARIO, JSON.stringify(tutti));
+  } catch { /* memoria non disponibile: il diario vale solo per questa sessione */ }
+}
+function annota(testo, chi = 'persona') {
+  diario.push({ ora: new Date().toISOString(), chi, testo: String(testo).slice(0, 300), sessione: SESSIONE });
+  if (diario.length > MAX_DIARIO) diario.splice(0, diario.length - MAX_DIARIO);
+  salvaDiario();
+}
+
+/* —— Toast con azione (es. Annulla) e fumetto in Onshape —— */
+let toastTimer;
+function toast(message, { bubble = false, azione = null, durata = 2600 } = {}) {
+  $('#toast-text').textContent = message;
+  const b = $('#toast-action');
+  b.hidden = !azione;
+  b.onclick = azione ? () => { $('#toast').hidden = true; azione.run(); } : null;
+  if (azione) b.textContent = azione.label;
+  $('#toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('#toast').hidden = true; }, azione ? 7000 : durata);
+  if (bubble) Onshape.bubble(`CoForma · ${message}`);
+}
+
+/* —— Cronologia delle decisioni —— */
+// tipo: 'proposta' (di CoForma), 'tu' (scelta della persona), 'ai' (l'AI su richiesta), 'coforma' (esito)
+function addHistory(text, tipo = 'tu') {
+  state.history.unshift({ text, tipo, time: new Date() });
+  $('#decisioni-n').textContent = String(state.history.length);
+  annota(text, { tu: 'persona', ai: 'AI su richiesta della persona', proposta: 'CoForma (proposta)', coforma: 'CoForma (esito)' }[tipo] || 'persona');
+}
+
+/* —— Schede —— */
+const TABS = ['vincoli', 'analisi', 'confronto', 'chat'];
+function vaiTab(nome, { keepSheet = false } = {}) {
+  if (!TABS.includes(nome)) return;
+  if (state.tab !== nome) annota(`Aperta la scheda ${nome[0].toUpperCase()}${nome.slice(1)}`);
+  state.tab = nome;
+  TABS.forEach((t) => {
+    $(`#tab-${t}`).hidden = t !== nome;
+    $(`#tabbtn-${t}`).setAttribute('aria-selected', String(t === nome));
+    $(`#tabbtn-${t}`).tabIndex = t === nome ? 0 : -1;
+  });
+  $('#workspace').scrollTop = 0;
+  if (!keepSheet) closeSheet();
+  if (nome === 'analisi') renderAnalisi();
+  if (nome === 'confronto') renderConfronto();
+  if (nome === 'chat') generalChat.focus();
+}
+
+$('.tabs').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-tab]');
+  if (t) vaiTab(t.dataset.tab);
+});
+$('.tabs').addEventListener('keydown', (e) => {
+  if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+  const i = TABS.indexOf(state.tab);
+  const j = (i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length;
+  vaiTab(TABS[j]);
+  $(`#tabbtn-${TABS[j]}`).focus();
+});
+
+document.addEventListener('click', (e) => {
+  const go = e.target.closest('[data-tab-go]');
+  if (go) vaiTab(go.dataset.tabGo);
+  const sheet = e.target.closest('[data-sheet]');
+  if (sheet) openSheet(sheet.dataset.sheet, sheet);
+});
+
+/* —— Il pezzo: letto da Onshape, oppure l'ingranaggio d'esempio —— */
+const pezzoReale = () => Boolean(Onshape.api.analisi);
+const datiPezzo = () => (pezzoReale() ? Onshape.api.analisi : esempio);
+const inEsempio = () => !pezzoReale();
+
+function infoPezzo() {
+  const m = datiPezzo();
+  if (!m) {
+    const d = DEMO.modello;
+    return { nome: d.documento, tipo: d.tipo, ingombro: d.ingombro_mm, volume: d.volume_mm3, area: d.area_mm2, altezza: d.ingombro_mm.z, foro: d.foro, esempio: true };
+  }
+  const parti = (m.parti || []).filter((p) => p.volume_mm3 != null);
+  const volume = parti.reduce((s, p) => s + p.volume_mm3, 0) || null;
+  const area = parti.reduce((s, p) => s + (p.area_mm2 || 0), 0) || null;
+  const fori = Object.values(m.misure?.facce || {}).filter((f) => f.cil === 'hole').sort((a, b) => b.r - a.r);
+  const denti = avvisi.find((a) => a.problema.tipo === 'denti')?.problema.dati;
+  if (denti) tipiNoti.set(chiavePezzo(), `Ingranaggio · ${denti.denti} denti, modulo ${num(denti.modulo)}`);
+  return {
+    nome: m.parti?.length === 1 ? m.parti[0].nome : m.documento || 'Pezzo',
+    documento: m.documento,
+    tipo: tipiNoti.get(chiavePezzo()) || (m.parti?.length > 1 ? `${m.parti.length} parti` : 'Parte singola'),
+    ingombro: m.ingombro_mm,
+    volume,
+    area,
+    altezza: m.ingombro_mm?.z,
+    foro: fori.length ? `Ø ${num(fori[0].r * 2)} mm` : null,
+    esempio: inEsempio(),
+  };
+}
+
+function renderPezzo() {
+  const p = infoPezzo();
+  $('#pezzo-nome').textContent = p.nome;
+  $('#pezzo-tipo').textContent = p.tipo || '';
+  const modo = $('#pezzo-modo');
+  modo.textContent = apiLoading ? 'Lettura…' : p.esempio ? 'Esempio' : Onshape.linked ? 'Onshape · app' : Onshape.hosted ? 'Onshape · estensione' : 'Onshape';
+  modo.className = `chip ${p.esempio ? '' : 'teal'}`;
+
+  const dl = $('#pezzo-dati');
+  dl.replaceChildren();
+  const riga = (k, v) => { if (v) dl.append(el('dt', null, k), el('dd', null, v)); };
+  riga('Pezzo', p.nome);
+  riga('Tipo', p.tipo);
+  if (p.ingombro) riga('Ingombro', `${num(p.ingombro.x)} × ${num(p.ingombro.y)} × ${num(p.ingombro.z)} mm`);
+  if (p.volume) riga('Volume', `${num(p.volume / 1000, 2)} cm³`);
+  riga('Foro principale', p.foro);
+
+  const m = Onshape.api.modello;
+  const fonte = $('#pezzo-fonte');
+  if (!p.esempio) {
+    fonte.textContent = `Letto da Onshape alle ${ora(new Date(m.letto))}${Onshape.api.errore ? ` · ultima rilettura non riuscita: ${Onshape.api.errore}` : ''}`;
+  } else if (Onshape.ctx.documentId && Onshape.api.errore) {
+    fonte.textContent = `Non riesco a leggere il tuo pezzo: ${Onshape.api.errore} Intanto vedi l'ingranaggio d'esempio.`;
+  } else {
+    fonte.textContent = 'Esempio: ingranaggio Z24 (modello/ingranaggio-z24.step). Apri un Part Studio in Onshape per leggere il tuo pezzo.';
+  }
+}
+
+/* —— Vincoli: uso previsto e priorità 0–100 —— */
+function costruisciVincoli() {
+  const uso = $('#uso');
+  Object.entries(USI).forEach(([k, v]) => {
+    const o = el('option', null, v);
+    o.value = k;
+    uso.append(o);
+  });
+  uso.value = state.uso;
+  uso.addEventListener('change', () => {
+    state.uso = uso.value;
+    if (state.generate) addHistory(`Uso previsto: ${USI[state.uso]}`);
+    syncOrdine();
+  });
+
+  const host = $('#sliders');
+  PRIORITA.forEach((p) => {
+    const box = el('div', 'slider');
+    const id = p.input;
+    box.innerHTML = '<div class="slider-head"><label></label><span><span class="liv"></span> · <span class="val"></span></span></div><input type="range" min="0" max="100" step="5">';
+    const lab = $('label', box);
+    lab.htmlFor = id;
+    lab.append(el('strong', null, p.nome));
+    const input = $('input', box);
+    input.id = id;
+    input.value = String(state.priorita[p.k]);
+    input.addEventListener('input', () => {
+      state.priorita[p.k] = Number(input.value);
+      syncOrdine();
+    });
+    host.append(box);
+  });
+  $('#pri-reset').addEventListener('click', () => {
+    PRIORITA.forEach((p) => { state.priorita[p.k] = 0; });
+    syncOrdine();
+  });
+  $('#genera').addEventListener('click', () => generaStrategie());
+  syncOrdine();
+}
+
+// Priorità in ordine, dalla più alta
+function ordinePriorita() {
+  return PRIORITA.map((p) => ({ ...p, v: state.priorita[p.k] })).sort((a, b) => b.v - a.v);
+}
+const nessunaPriorita = () => PRIORITA.every((p) => !state.priorita[p.k]);
+function testoOrdine() {
+  const o = ordinePriorita();
+  return o.map((p, i) => `${i ? (o[i - 1].v === p.v ? ' = ' : ' > ') : ''}${p.breve || p.nome} (${p.v})`).join('');
+}
+
+function syncOrdine() {
+  PRIORITA.forEach((p) => {
+    const input = $(`#${p.input}`);
+    const v = state.priorita[p.k];
+    input.value = String(v);
+    const box = input.closest('.slider');
+    const liv = $('.liv', box);
+    liv.textContent = v ? livello(v) : 'Nessuna';
+    liv.className = `liv ${v ? livello(v) : 'Bassa'}`;
+    $('.val', box).textContent = String(v);
+    input.setAttribute('aria-valuetext', `${v} su 100, ${v ? livello(v).toLowerCase() : 'nessuna'}`);
+  });
+  const box = $('#ordine');
+  const vuoto = nessunaPriorita();
+  box.className = `box ${vuoto ? 'warn' : 'neutral'}`;
+  box.replaceChildren(vuoto
+    ? h('p', null, h('strong', null, 'Nessuna priorità. '), 'Muovi almeno un cursore: senza priorità CoForma non sa cosa proporti.')
+    : h('p', 'small', h('strong', null, 'Ordine: '), testoOrdine()));
+  $('#genera').disabled = vuoto;
+  $('#genera-help').textContent = vuoto ? 'Serve almeno una priorità per generare le strategie.' : 'Le strategie sono proposte: le applichi solo se le selezioni tu.';
+}
+
+/* —— Strategie: tre ricette adattate al pezzo letto —— */
+const SOGLIA_CRITICA = () => Analisi.SOGLIE.critico;
+
+// Problemi del pezzo con un profilo di stampa (senza dati: quelli dell'esempio scritto)
+function problemiCon(profilo) {
+  const dati = datiPezzo();
+  if (dati && window.Analisi) return Analisi.analizza(dati, { priorita: state.priorita, uso: state.uso, profilo }).problemi;
+  const soglia = window.Analisi ? Analisi.sogliePer(profilo).parete : 1.2;
+  return DEMO.problemi
+    .map((p) => (p.tipo === 'parete' ? { ...p, dati: { ...p.dati, soglia } } : p))
+    .filter((p) => p.tipo !== 'parete' || p.dati.spessore < soglia)
+    .map((p) => ({ ...p, id: `${p.tipo}:esempio`, sev: window.Analisi ? Analisi.gravita(p, state.priorita, state.uso, profilo) : 'mid' }));
+}
+
+// Le modifiche al modello di una strategia: una Move face per problema (stessa distanza)
+function modifichePer(s, problemi) {
+  if (s.parete == null) return [];
+  const facceInfo = datiPezzo()?.misure?.facce || {};
+  const out = [];
+  problemi.forEach((p) => {
+    const parete = p.tipo === 'parete';
+    const boss = p.tipo === 'boss' && s.bossParete;
+    if ((!parete && !boss) || !p.ritocchi?.length) return;
+    const attuale = parete ? p.dati.spessore : p.dati.parete;
+    if (s.soloCritiche && !(attuale < SOGLIA_CRITICA())) return;
+    const target = parete ? s.parete : s.bossParete;
+    const manca = target - attuale;
+    if (manca <= 0.05) return;
+    const perMm = new Map();
+    p.ritocchi.forEach((r) => {
+      // 0,02 mm in più: la misura dopo la modifica non deve finire appena sotto la soglia
+      const mm = Math.round(((manca + 0.02) / (r.lati || 1)) * 1000) / 1000;
+      if (!(mm > 0 && mm <= 3)) return;
+      perMm.set(mm, [...(perMm.get(mm) || []), ...r.facce]);
+    });
+    perMm.forEach((facce, mm) => {
+      const area = facce.reduce((sum, f) => sum + (facceInfo[f]?.area || 0), 0) || (p.dati.area || 0);
+      out.push({
+        nome: `CoForma ${s.id} · ${parete ? 'parete' : 'boss'} ${num(attuale, 2)} → ${num(target, 2)} mm`,
+        facce: facce.slice(0, 40), mm, chiave: p.id, tipo: p.tipo, prima: attuale, target,
+        quanti: p.dati.quanti || 1, volume: area * mm,
+      });
+    });
+  });
+  return out.slice(0, 10);
+}
+
+function descriviModifiche(mods) {
+  return mods.map((m) => `${m.quanti > 1 ? `${m.quanti} ${m.tipo === 'boss' ? 'boss' : 'pareti'}` : m.tipo === 'boss' ? 'il boss' : 'la parete'} da ${num(m.prima, 2)} a ${num(m.target, 2)} mm`).join(', ');
+}
+
+// Quanto una strategia segue l'ordine delle priorità (0–100), con l'uso previsto che pesa un po'
+function pesi() {
+  const p = { ...state.priorita };
+  if (state.uso === 'carico') p.resistenza *= 1.25;
+  if (state.uso === 'montaggio') p.velocita *= 1.25;
+  if (state.uso === 'estetico') p.estetica *= 1.25;
+  return p;
+}
+function adatta(s) {
+  const p = pesi();
+  const tot = PRIORITA.reduce((a, x) => a + p[x.k], 0) || 1;
+  return Math.round((PRIORITA.reduce((a, x) => a + p[x.k] * s.livelli[x.k], 0) / (4 * tot)) * 100);
+}
+
+function calcolaStrategie() {
+  const info = infoPezzo();
+  const base = Object.values(STRATEGIE).map((s) => {
+    const problemi = problemiCon(s.profilo);
+    const modifiche = modifichePer(s, problemi);
+    const volumeAgg = modifiche.reduce((a, m) => a + m.volume, 0);
+    const stima = info.volume ? stimaStampa({ volume: info.volume + volumeAgg, area: info.area, altezza: info.altezza }, s.profilo, s.profilo.materiale) : null;
+    const pareti = problemi.filter((p) => p.tipo === 'parete');
+    return { ...s, modifiche, volumeAgg, stima, fit: adatta(s), pareti };
+  });
+  const migliore = base.reduce((a, b) => (b.fit > a.fit || (b.fit === a.fit && b.id === 'B') ? b : a));
+  const veloce = base.filter((s) => s.stima).reduce((a, b) => (!a || b.stima.minuti < a.stima.minuti ? b : a), null);
+  const ord = ordinePriorita();
+  return base.map((s) => {
+    const m = MATERIALI[s.profilo.materiale];
+    const cosa = s.modifiche.length
+      ? `Porta ${descriviModifiche(s.modifiche)} con Move face. Stampa in ${profiloNome(s.profilo)}.`
+      : s.parete == null
+        ? `Non tocca il modello. Stampa in ${profiloNome(s.profilo)}.`
+        : `Nessuna parete sotto ${num(SOGLIA_CRITICA(), 1)} mm: non tocca il modello. Stampa in ${profiloNome(s.profilo)}.`;
+    const pro = [];
+    const contro = [];
+    if (s.modifiche.length) pro.push(`Ispessisce da sola ${descriviModifiche(s.modifiche)}, poi lo verifica rileggendo il pezzo.`);
+    if (s.profilo.perimetri >= 4) pro.push(`${s.profilo.perimetri} perimetri: pareti piene fino a ${num(s.profilo.perimetri * 0.4, 1)} mm.`);
+    if (s.profilo.materiale === 'PETG') pro.push('PETG: tra gli strati regge un po\' più del PLA (42,8 contro 40,5 MPa sulla scheda).');
+    if (s.id === 'B') pro.push('Equilibrio tra tempo e robustezza: il modello cambia solo dove la stampa rischierebbe di fallire.');
+    if (s.id === 'C') pro.push('È la più rapida: strati da 0,28 mm e poco riempimento.');
+    if (veloce && s.stima && s.stima.minuti > veloce.stima.minuti * 1.15) contro.push(`Più lenta: circa ${fmtMin(s.stima.minuti)} contro ${fmtMin(veloce.stima.minuti)} della ${veloce.id}.`);
+    if (s.modifiche.length) contro.push('Cambia il modello: aggiunge feature Move face in Onshape (le puoi annullare).');
+    if (!s.modifiche.length && s.pareti.length) contro.push(`Non sistema ${s.pareti.length === 1 ? 'la parete sottile' : 'le pareti sottili'}: ${s.pareti.length === 1 ? 'resta' : 'restano'} nell'Analisi e ${s.pareti.length === 1 ? 'la sistemi' : 'le sistemi'} tu.`);
+    if (s.profilo.perimetri <= 2) contro.push('Due perimetri e poco riempimento: il pezzo è più fragile sotto carico.');
+    if (s.profilo.materiale === 'PETG') contro.push(`Il PETG si stampa più lentamente del PLA (CoForma ipotizza ${MATERIALI.PETG.flusso} contro ${MATERIALI.PLA.flusso} mm³/s).`);
+    const primo = ord[0];
+    const secondo = ord[1];
+    const perche = `Hai messo ${primo.nome.toLowerCase()} al primo posto${secondo && secondo.v === primo.v ? `, alla pari con ${secondo.nome.toLowerCase()}` : ''}. La ${s.id} ha ${s.livelli[primo.k]} su 4 lì e ${s.livelli[secondo.k]} su 4 in ${secondo.nome.toLowerCase()}: con i tuoi pesi segue il tuo ordine al ${s.fit}%.${state.uso !== 'altro' ? ` L'uso «${USI[state.uso].split(' (')[0].toLowerCase()}» pesa un po' di più ${state.uso === 'carico' ? 'la resistenza' : state.uso === 'montaggio' ? 'la velocità' : 'l\'estetica'}.` : ''}`;
+    return {
+      ...s, cosa, pro, contro, perche, consigliata: s.id === migliore.id,
+      materialePerche: m.perche,
+      incertezza: 'Tempo, peso e costo sono stime ±25%. La robustezza è un indice di CoForma, non una simulazione: per un pezzo che lavora davvero serve una prova.',
+    };
+  });
+}
+
+function generaStrategie({ daAssistente = false } = {}) {
+  if (nessunaPriorita()) return false;
+  state.generate = true;
+  state.modificaVincoli = false;
+  strategie = calcolaStrategie();
+  const best = strategie.find((s) => s.consigliata);
+  addHistory(`Vincoli: ${USI[state.uso].split(' (')[0]} · ${testoOrdine()}`, daAssistente ? 'ai' : 'tu');
+  addHistory(`Proposta: ${best.id} · ${best.nome} (segue il tuo ordine al ${best.fit}%)`, 'proposta');
+  renderVincoli();
+  return true;
+}
+
+function renderVincoli() {
+  renderPezzo();
+  const lista = state.generate && !state.modificaVincoli;
+  $('#vincoli-form').hidden = lista;
+  $('#vincoli-strategie').hidden = !lista;
+  if (!lista) { syncOrdine(); return; }
+
+  const rie = $('#riepilogo');
+  rie.replaceChildren(
+    h('div', null,
+      h('p', null, h('strong', null, 'Uso: '), USI[state.uso]),
+      h('p', null, h('strong', null, 'Priorità: '), PRIORITA.map((p) => `${p.breve || p.nome} ${state.priorita[p.k] ? livello(state.priorita[p.k]).toLowerCase() : 'nessuna'}`).join(' · '))),
+    bottone('Modifica vincoli', 'btn ghost small', () => { state.modificaVincoli = true; renderVincoli(); }),
+  );
+
+  renderApplicata();
+
+  const host = $('#strategie');
+  host.replaceChildren();
+  strategie.forEach((s) => {
+    const applicata = state.scelta?.id === s.id;
+    const card = h('article', `strategia${s.consigliata ? ' consigliata' : ''}${applicata ? ' applicata' : ''}`);
+    card.setAttribute('role', 'listitem');
+    const tags = h('div', 'chips', el('span', 'chip ai', 'Proposta CoForma'), s.consigliata ? el('span', 'chip teal', 'Consigliata per te') : null, applicata ? el('span', 'chip ok', 'Applicata') : null);
+    card.append(
+      h('div', 'strategia-top', tags, el('span', 'small muted', `segue il tuo ordine al ${s.fit}%`)),
+      el('h3', null, `${s.id} · ${s.nome}`),
+      el('p', 'cosa', s.cosa),
+      h('div', 'livelli', PRIORITA.map((p) => {
+        const pall = el('span', 'pallini');
+        pall.setAttribute('aria-label', `${s.livelli[p.k]} su 4`);
+        for (let i = 1; i <= 4; i++) pall.append(el('i', i <= s.livelli[p.k] ? 'on' : null));
+        return h('div', 'livello', el('span', null, p.breve || p.nome), pall);
+      })),
+      s.stima ? h('div', 'stime',
+        h('span', null, 'Tempo ', el('strong', null, `~${fmtMin(s.stima.minuti)}`)),
+        h('span', null, 'Peso ', el('strong', null, `~${Math.round(s.stima.grammi)} g`)),
+        h('span', null, 'Costo ', el('strong', null, `~${euro(s.stima.costo)}`))) : null,
+      h('div', 'strategia-azioni',
+        bottone('Più dettagli', 'btn ghost small', (e) => openSheet('strategia', e.currentTarget, { id: s.id })),
+        (() => {
+          const b = bottone(state.applicando === s.id ? 'Applico…' : applicata ? 'Applicata' : 'Seleziona', 'btn primary small', () => seleziona(s.id));
+          b.disabled = Boolean(state.applicando) || applicata;
+          return b;
+        })()),
+    );
+    host.append(card);
+  });
+}
+
+// La strategia scelta: in Vincoli (sopra le schede) e in cima all'Analisi
+function renderApplicata() {
+  $('#applicata').replaceChildren(...(state.scelta ? [cartaApplicata({ inAnalisi: false })] : []));
+  const top = $('#strategia-scelta');
+  if (top) top.replaceChildren(...(state.scelta ? [cartaApplicata({ inAnalisi: true })] : []));
+}
+
+function cartaApplicata({ inAnalisi }) {
+  const sc = state.scelta;
+  const s = strategie.find((x) => x.id === sc.id) || STRATEGIE[sc.id] || {};
+  const ok = ['modello', 'simulata', 'profilo'].includes(sc.modo);
+  const box = h('section', `box ${ok ? 'ok' : 'warn'} applicata-card${inAnalisi ? ' in-analisi' : ''}`);
+  const best = strategie.find((x) => x.consigliata);
+  box.append(h('div', 'applicata-head',
+    el('p', 'overline', 'Strategia scelta'),
+    h('div', 'chips',
+      sc.id === best?.id ? el('span', 'chip teal', 'Consigliata da CoForma') : el('span', 'chip', `CoForma proponeva la ${best?.id ?? '—'}`),
+      el('span', 'chip ok', `Scelta da te alle ${ora(sc.quando)}`))));
+  box.append(el('p', 'box-title', `${sc.id} · ${sc.nome}`));
+  if (s.cosa) box.append(el('p', 'small', s.cosa));
+
+  const testo = {
+    modello: 'In Onshape CoForma ha aggiunto alla Feature list:',
+    simulata: 'Nell\'esempio la modifica è simulata. Sul tuo pezzo CoForma aggiungerebbe in Onshape:',
+    profilo: 'Il modello non cambia: CoForma usa solo il profilo di stampa.',
+    permesso: 'Onshape non ha dato il permesso di modificare il modello. Le chiavi API di server.js devono avere «Application can write to your documents» (si sceglie quando le crei). Intanto CoForma usa il profilo di stampa: le pareti da sistemare restano nell\'Analisi e le puoi fare tu con la guida.',
+    versione: 'Stai guardando una versione del documento: CoForma può modificare solo un workspace. Usa il profilo di stampa; le pareti restano nell\'Analisi.',
+    server: `Non ho potuto modificare il modello: ${sc.nota || 'il server locale non risponde'}. CoForma usa il profilo di stampa; le pareti restano nell'Analisi.`,
+    fallita: 'Onshape non ha accettato le modifiche, quindi il modello non è cambiato. Le pareti restano nell\'Analisi e le puoi sistemare tu con la guida.',
+  }[sc.modo];
+  const lista = el('ul', 'feature-list');
+  (sc.fatte || []).forEach((f) => {
+    const li = el('li', f.ok ? '' : 'ko');
+    li.append(h('span', null, h('strong', null, f.nome), f.ok
+      ? ` · Move face di ${num(f.mm, 3)} mm${f.verifica ? ` · ${f.verifica}` : ''}`
+      : ` · ${f.motivo || 'non applicata'}`));
+    lista.append(li);
+  });
+  const prof = el('li', 'prof');
+  prof.append(h('span', null, h('strong', null, 'Profilo di stampa: '), profiloNome(state.profilo)));
+  lista.append(prof);
+
+  const vincoli = h('div', 'small',
+    h('p', null, h('strong', null, 'Uso previsto: '), USI[state.uso]),
+    h('p', null, h('strong', null, 'Le tue priorità: '), PRIORITA.map((p) => `${p.breve || p.nome} ${state.priorita[p.k]}`).join(' · ')));
+
+  if (inAnalisi) {
+    // In Analisi: la sintesi sempre visibile, il resto a richiesta
+    const det = el('details', 'applicata-dettagli');
+    det.append(el('summary', null, 'Dettagli della strategia e delle tue scelte'));
+    if (s.perche) det.append(sezione('Perché per te', el('p', 'small', s.perche)));
+    det.append(sezione('Cosa ha fatto CoForma', el('p', 'small', testo), lista));
+    if (s.pro?.length || s.contro?.length) {
+      const pc = el('div', 'small');
+      if (s.pro?.length) pc.append(h('p', null, h('strong', null, 'Pro: '), s.pro.join(' ')));
+      if (s.contro?.length) pc.append(h('p', null, h('strong', null, 'Contro: '), s.contro.join(' ')));
+      det.append(sezione('Pro e contro', pc));
+    }
+    det.append(sezione('I tuoi vincoli', vincoli));
+    box.append(det);
+    box.append(h('div', 'row',
+      bottone('Cambia strategia', 'btn ghost small', () => { annota('Torna ai Vincoli per cambiare strategia'); vaiTab('vincoli'); }),
+      bottone('Annulla strategia', 'btn ghost small', () => annullaStrategia())));
+    return box;
+  }
+
+  box.append(el('p', 'small', testo), lista, vincoli);
+  const aperti = puntiAperti().length;
+  box.append(h('p', 'small', h('strong', null, 'Prossimo passo: '), aperti ? `l'Analisi ha ${aperti} ${aperti === 1 ? 'punto' : 'punti'} da guardare.` : 'l\'Analisi non trova punti aperti: passa al Confronto.'));
+  box.append(h('div', 'row',
+    bottone(aperti ? 'Vai ad Analisi' : 'Vai al Confronto', 'btn primary small', () => vaiTab(aperti ? 'analisi' : 'confronto')),
+    bottone('Annulla strategia', 'btn ghost small', () => annullaStrategia())));
+  return box;
+}
+
+/* —— Selezione e applicazione di una strategia —— */
+function seleziona(id, { forzata = false } = {}) {
+  const s = strategie.find((x) => x.id === id);
+  if (!s || state.applicando) return;
+  if (!s.consigliata && !forzata) { openSheet('avviso', document.activeElement, { id }); return; }
+  applica(id, { forzata });
+}
+
+const pezzoQuery = () => ({ documentId: Onshape.ctx.documentId, wvm: Onshape.ctx.wvm, wvmId: Onshape.ctx.workspaceId, elementId: Onshape.ctx.elementId });
+
+// Toglie dal modello le feature aggiunte da una strategia
+async function togliFeature(ids) {
+  if (!ids?.length) return { ok: true };
+  try {
+    const r = await Onshape.scrivi('/api/annulla', { featureIds: ids });
+    return { ok: (r.esiti || []).every((x) => x.ok), esiti: r.esiti };
+  } catch (e) {
+    return { ok: false, errore: e.message };
+  }
+}
+
+async function applica(id, { forzata = false } = {}) {
+  const s = strategie.find((x) => x.id === id);
+  if (!s || state.applicando) return;
+  state.applicando = id;
+  closeSheet();
+  renderVincoli();
+
+  // Una strategia alla volta: quella di prima si toglie
+  if (state.scelta) await annullaStrategia({ silenzioso: true });
+
+  const best = strategie.find((x) => x.consigliata);
+  const sc = { id: s.id, nome: s.nome, modo: 'profilo', fatte: [], featureIds: [], consigliata: best?.id, forzata, quando: new Date(), simulate: [], volumeAgg: 0 };
+  const mods = s.modifiche;
+  sc.titoli = new Map(avvisi.map((a) => [a.id, a.title]));
+
+  if (!mods.length) {
+    sc.modo = 'profilo';
+  } else if (inEsempio()) {
+    sc.modo = 'simulata';
+    sc.simulate = mods.map((m) => m.chiave);
+    sc.volumeAgg = s.volumeAgg;
+    sc.fatte = mods.map((m) => ({ nome: m.nome, ok: true, mm: m.mm, verifica: `${num(m.prima, 2)} → ${num(m.target, 2)} mm (simulato)` }));
+  } else if (Onshape.ctx.wvm !== 'w') {
+    sc.modo = 'versione';
+  } else {
+    try {
+      const r = await Onshape.scrivi('/api/applica', { modifiche: mods.map(({ nome, facce, mm }) => ({ nome, facce, mm })) });
+      sc.fatte = (r.fatte || []).map((f, i) => ({ ...f, mm: mods[i]?.mm, mod: mods[i] }));
+      sc.featureIds = sc.fatte.filter((f) => f.ok && f.featureId).map((f) => f.featureId);
+      if (sc.fatte.some((f) => f.status === 401 || f.status === 403)) sc.modo = 'permesso';
+      else sc.modo = sc.featureIds.length ? 'modello' : 'fallita';
+    } catch (e) {
+      sc.modo = e.status === 409 ? 'versione' : 'server';
+      sc.nota = e.message;
+    }
+    if (sc.featureIds.length) await verificaModifiche(sc);
+    if (!sc.featureIds.length && sc.modo === 'modello') sc.modo = 'fallita';
+  }
+
+  state.scelta = sc;
+  state.profilo = { ...s.profilo };
+  state.prova = { ...s.profilo };
+  state.bloccati.clear();
+  state.applicando = null;
+  state.attivo = null;
+  state.guida = null;
+  addHistory(`Strategia ${s.id} · ${s.nome} applicata${forzata ? ` al posto della ${best?.id}` : ''}`, 'tu');
+  const esito = {
+    modello: `in Onshape: ${sc.featureIds.length} ${sc.featureIds.length === 1 ? 'feature' : 'feature'} Move face`,
+    simulata: 'simulata sull\'esempio', profilo: 'solo profilo di stampa, modello invariato',
+    permesso: 'modello non modificato: manca il permesso di scrittura', versione: 'modello non modificato: è una versione',
+    server: 'modello non modificato: server non raggiungibile', fallita: 'modello non modificato: Onshape ha rifiutato le modifiche',
+  }[sc.modo];
+  addHistory(`Esito: ${esito}`, 'coforma');
+  ricalcola();
+  renderVincoli();
+  vaiTab('analisi');
+  toast(`Strategia ${s.id} applicata`, { bubble: true, azione: { label: 'Annulla', run: () => annullaStrategia() } });
+}
+
+// Dopo la scrittura: rilegge il pezzo e misura le pareti spostate. Se una è peggiorata,
+// CoForma toglie quella feature.
+async function verificaModifiche(sc) {
+  await loadModel({ rileggi: true, silenzioso: true, attribuisci: false });
+  const dati = Onshape.api.analisi;
+  const peggiori = [];
+  sc.fatte.filter((f) => f.ok).forEach((f) => {
+    const misure = (f.mod?.facce || []).map((id) => Analisi.spessoreFaccia(dati, id)).filter(Number.isFinite);
+    if (!misure.length) { f.verifica = 'da controllare: CoForma non ritrova le facce'; return; }
+    const dopo = Math.min(...misure);
+    if (dopo < f.mod.prima - 0.05) {
+      peggiori.push(f);
+      return;
+    }
+    if (dopo < f.mod.target - 0.1) {
+      f.verifica = `misura ${num(f.mod.prima, 2)} → ${num(dopo, 2)} mm: non arriva a ${num(f.mod.target, 2)}, controlla la feature in Onshape`;
+      return;
+    }
+    f.verifica = `verificato ${num(f.mod.prima, 2)} → ${num(dopo, 2)} mm`;
+    f.dopo = dopo;
+  });
+  if (peggiori.length) {
+    const r = await togliFeature(peggiori.map((f) => f.featureId));
+    peggiori.forEach((f) => { f.ok = !r.ok; f.motivo = r.ok ? 'la parete risultava più sottile: CoForma l\'ha tolta' : `la parete risultava più sottile e non sono riuscito a toglierla (${r.errore || 'errore'}): cancellala dalla Feature list`; });
+    sc.featureIds = sc.fatte.filter((f) => f.ok && f.featureId).map((f) => f.featureId);
+    await loadModel({ rileggi: true, silenzioso: true, attribuisci: false });
+  }
+  // I punti sistemati dalla strategia vanno nell'archivio, con prima → dopo
+  sc.fatte.filter((f) => f.ok && f.dopo != null).forEach((f) => {
+    state.risolti.set(f.mod.chiave, { numero: state.numeri.get(f.mod.chiave) ?? null, w: { title: sc.titoli?.get(f.mod.chiave) || f.nome }, da: `la strategia ${sc.id}`, prima: mmT(f.mod.prima), dopo: mmT(f.dopo), quando: new Date() });
+  });
+}
+
+async function annullaStrategia({ silenzioso = false } = {}) {
+  const sc = state.scelta;
+  if (!sc) return;
+  if (sc.featureIds?.length) {
+    const r = await togliFeature(sc.featureIds);
+    if (!r.ok) {
+      toast('Non sono riuscito a togliere tutte le feature: cancellale dalla Feature list di Onshape');
+      addHistory(`Annullamento incompleto della ${sc.id}: ${r.errore || 'alcune feature restano'}`, 'coforma');
+    }
+    await loadModel({ rileggi: true, silenzioso: true, attribuisci: false });
+  }
+  [...state.risolti].forEach(([k, v]) => { if (String(v.da).startsWith('la strategia')) state.risolti.delete(k); });
+  state.scelta = null;
+  if (silenzioso) return;
+  state.profilo = null;
+  state.prova = null;
+  state.attivo = null;
+  state.guida = null;
+  addHistory(`Strategia ${sc.id} annullata${sc.featureIds?.length ? ': feature tolte da Onshape' : ''}`, 'tu');
+  ricalcola();
+  renderVincoli();
+  vaiTab('vincoli');
+  toast(`Strategia ${sc.id} annullata`);
+}
+
+/* —— Analisi: punti misurati sul pezzo, spiegati da regole.js —— */
+const SEV = {
+  high: { nome: 'Da sistemare', titolo: 'Da sistemare prima di stampare' },
+  mid: { nome: 'Da valutare', titolo: 'Da valutare' },
+  low: { nome: 'Da sapere', titolo: 'Da sapere' },
+};
+// «da te», «dalla strategia A»
+const daChi = (da) => (!da || da === 'te' ? 'da te' : String(da).replace(/^la /, 'dalla '));
+const aperto = (a) => !state.risolti.has(a.id) && !state.ignorati.has(a.id);
+const puntiAperti = () => avvisi.filter(aperto);
+const attivo = () => avvisi.find((x) => x.id === state.attivo) || null;
+
+// I punti aperti si numerano sempre da 1, dal più grave: 1 è il primo da sistemare.
+// Risolti e ignorati escono dalla numerazione (nell'archivio hanno ✓ o –).
+const SEV_RANGO = { high: 0, mid: 1, low: 2 };
+function numera() {
+  state.numeri.clear();
+  avvisi.sort((a, b) => SEV_RANGO[a.sev] - SEV_RANGO[b.sev]);
+  let n = 0;
+  avvisi.forEach((a) => {
+    a.numero = aperto(a) ? ++n : null;
+    if (a.numero) state.numeri.set(a.id, a.numero);
+  });
+}
+const numeroDi = (id) => state.numeri.get(id) ?? null;
+
+function ricalcola() {
+  let problemi;
+  let ctx = { orientamento: '', profiloNome: profiloNome(state.profilo) };
+  const dati = datiPezzo();
+  if (dati && window.Analisi) {
+    const r = Analisi.analizza(dati, { priorita: state.priorita, uso: state.uso, profilo: state.profilo });
+    problemi = r.problemi;
+    ctx.orientamento = Analisi.ORIENTAMENTI[r.orientamento]?.nome ?? '';
+  } else {
+    problemi = problemiCon(state.profilo);
+    ctx = { ...ctx, orientamento: 'sul fondo' };
+  }
+  // Nell'esempio le pareti sistemate dalla strategia sono simulate: si tolgono dalla lista
+  const simulate = new Set(state.scelta?.simulate || []);
+  avvisi = problemi.map((p) => {
+    const r = Regole.descrivi(p, ctx);
+    return {
+      id: p.id, problema: p, ctx, sev: p.sev,
+      title: r.titolo, breve: r.breve, dove: r.dove, cosa: r.cosa, perche: r.perche,
+      incertezza: r.incertezza, comando: r.comando, sintesi: r.sintesi, passi: r.passi,
+      suggerimento: r.suggerimento, verifica: r.verifica, valore: r.valore, misura: r.misura,
+      fonti: r.fonti, origine: inEsempio() ? 'Esempio: misure dell\'ingranaggio di prova, non del tuo pezzo' : r.origine,
+      entity: r.entity, facce: p.facce, spigoli: p.spigoli, pin: p.pin,
+    };
+  });
+  simulate.forEach((k) => {
+    const a = avvisi.find((x) => x.id === k);
+    if (a && !state.risolti.has(k)) {
+      state.risolti.set(k, { numero: null, w: a, da: `la strategia ${state.scelta.id}`, prima: a.misura?.prima, dopo: mmT(strategie.find((s) => s.id === state.scelta.id)?.parete ?? 0), simulato: true, quando: new Date() });
+    }
+  });
+  numera();
+  if (state.attivo && !avvisi.some((a) => a.id === state.attivo) && !state.risolti.has(state.attivo)) state.attivo = null;
+  renderBadge();
+  renderAnalisi();
+  renderConfronto();
+  renderStato();
+}
+
+function renderBadge() {
+  numera();
+  const b = $('#tab-badge');
+  if (!state.scelta) { b.hidden = true; return; }
+  const n = puntiAperti().length;
+  b.hidden = false;
+  b.textContent = n ? `${n} ${n === 1 ? 'aperto' : 'aperti'}` : '✓';
+  b.className = `tab-badge${n ? '' : ' ok'}`;
+}
+
+function renderAnalisi() {
+  numera();
+  const pronta = Boolean(state.scelta);
+  $('#analisi-vuota').hidden = pronta;
+  $('#analisi-piena').hidden = !pronta;
+  if (!pronta || state.tab !== 'analisi') return;
+
+  const aperti = puntiAperti();
+  const conta = (sev) => aperti.filter((a) => a.sev === sev).length;
+  const chips = $('#conteggi');
+  chips.replaceChildren(...[
+    ...['high', 'mid', 'low'].filter((s) => conta(s)).map((s) => el('span', `chip ${s}`, `${conta(s)} ${SEV[s].nome.toLowerCase()}`)),
+    state.risolti.size ? el('span', 'chip ok', `${state.risolti.size} ${state.risolti.size === 1 ? 'risolto' : 'risolti'}`) : null,
+    state.ignorati.size ? el('span', 'chip', `${state.ignorati.size} ${state.ignorati.size === 1 ? 'ignorato' : 'ignorati'}`) : null,
+  ].filter(Boolean));
+  if (!aperti.length) chips.append(el('span', 'chip ok', 'Nessun punto aperto'));
+  $('#analisi-titolo').textContent = inEsempio() ? 'Analisi · esempio' : 'Analisi del pezzo';
+  renderApplicata();
+  renderUltimoControllo();
+  const ric = $('#ricontrolla-tutto');
+  ric.disabled = apiLoading || !Onshape.ctx.documentId;
+  ric.title = Onshape.ctx.documentId ? 'Rilegge il pezzo da Onshape e rifà l\'analisi' : 'Disponibile quando apri un pezzo in Onshape';
+
+  const w = attivo();
+  const dettaglio = Boolean(state.attivo);
+  $('#analisi-lista').hidden = dettaglio;
+  $('#analisi-dettaglio').hidden = !dettaglio;
+  if (dettaglio) renderDettaglio(w); else renderLista(aperti);
+  aggiornaMappa();
+}
+
+function renderLista(aperti) {
+  const host = $('#analisi-lista');
+  host.replaceChildren();
+  if (!avvisi.length && !state.risolti.size) {
+    host.append(h('div', 'box ok', el('p', 'box-title', 'Nessun punto da sistemare'), el('p', 'small', 'Con le soglie del profilo scelto CoForma non trova problemi. Non sostituisce una prova di stampa.')));
+  }
+  ['high', 'mid', 'low'].forEach((sev) => {
+    const membri = aperti.filter((a) => a.sev === sev);
+    if (!membri.length) return;
+    host.append(el('p', 'overline', `${SEV[sev].titolo} · ${membri.length}`));
+    const ul = el('ul', 'punti');
+    membri.forEach((w) => {
+      const b = bottone(null, 'punto', () => apriPunto(w.id));
+      b.append(el('span', `num ${w.sev}`, String(w.numero)),
+        h('span', null, el('strong', null, w.title), el('em', null, [w.breve, w.dove].filter(Boolean).join(' · '))),
+        el('span', 'muted', '›'));
+      ul.append(h('li', null, b));
+    });
+    host.append(ul);
+  });
+
+  const archivio = [...state.risolti.entries()].map(([id, r]) => ({ id, ...r, tipo: 'risolto' }))
+    .concat([...state.ignorati.entries()].map(([id, r]) => ({ id, ...r, tipo: 'ignorato' })));
+  if (archivio.length) {
+    const det = el('details', 'archivio');
+    det.append(el('summary', null, `Risolti e ignorati (${archivio.length})`));
+    const ul = el('ul');
+    archivio.forEach((r) => {
+      const desc = r.tipo === 'risolto'
+        ? `Risolto ${daChi(r.da)}${r.prima && r.dopo ? ` · ${r.prima} → ${r.dopo}` : ''}${r.simulato ? ' · simulato nell\'esempio' : ''}${r.manuale ? ' · segnato a mano' : ''}`
+        : `Ignorato: ${r.motivo}`;
+      const li = h('li', null,
+        el('span', `num ${r.tipo === 'risolto' ? 'done' : 'ign'}`, r.tipo === 'risolto' ? '✓' : '–'),
+        h('span', null, el('strong', null, r.w?.title || 'Punto'), el('em', null, desc)));
+      const puoRiaprire = r.tipo === 'ignorato' || r.manuale || (r.simulato === undefined && avvisi.some((a) => a.id === r.id));
+      if (puoRiaprire) {
+        li.append(bottone('Riapri', 'btn ghost small', () => {
+          (r.tipo === 'risolto' ? state.risolti : state.ignorati).delete(r.id);
+          addHistory(`Punto riaperto · ${r.w?.title || ''}`);
+          renderBadge(); renderAnalisi();
+        }));
+      } else li.append(el('span'));
+      ul.append(li);
+    });
+    det.append(ul);
+    host.append(det);
+  }
+
+  host.append(h('div', 'box neutral', el('p', 'box-title', 'Sono stime'), el('p', 'small', 'CoForma misura la forma del pezzo (spessori, spigoli, sbalzi): non è una simulazione FEA. Le soglie dipendono dal profilo di stampa scelto. La prova vera resta la stampa.')));
+}
+
+function apriPunto(id, { vai = true } = {}) {
+  const p = avvisi.find((x) => x.id === id);
+  if (p && state.attivo !== id) annota(`Apre il punto ${p.numero ?? ''} · ${p.title}`);
+  state.attivo = id;
+  if (state.guida?.id !== id) state.guida = null;
+  if (vai && state.tab !== 'analisi') vaiTab('analisi', { keepSheet: true });
+  renderAnalisi();
+  $('#workspace').scrollTop = 0;
+}
+
+function chiudiPunto() {
+  state.attivo = null;
+  state.guida = null;
+  renderAnalisi();
+}
+
+// Il primo punto aperto dopo quello indicato
+function prossimo(id) {
+  const ap = puntiAperti();
+  const i = ap.findIndex((x) => x.id === id);
+  return ap[i + 1] || ap.find((x) => x.id !== id) || null;
+}
+
+function sezione(titolo, ...contenuto) {
+  return h('section', 'det-sez', el('h3', null, titolo), ...contenuto);
+}
+
+function fontiCard(chiavi, origine) {
+  const ul = el('ul', 'fonti-card');
+  if (origine) ul.append(h('li', 'fonte interna', el('strong', null, 'Misura di CoForma'), el('span', null, origine)));
+  pickSources(...chiavi).forEach((s) => {
+    const li = h('li', 'fonte', el('strong', null, s.title), el('span', null, `${s.editore} · ${s.detail}`));
+    if (s.usatoPer) li.append(el('span', null, `Usata per: ${s.usatoPer} · affidabilità ${s.reliability}`));
+    if (/^https:\/\//.test(s.url || '')) li.append(link(s.url, `${s.link} ↗`));
+    ul.append(li);
+  });
+  return ul;
+}
+
+function renderDettaglio(w) {
+  const host = $('#analisi-dettaglio');
+  host.replaceChildren();
+  host.className = 'dettaglio';
+  host.append(bottone('← Tutti i punti', 'link', chiudiPunto));
+
+  // Punto già risolto (sparito dopo la rilettura) o segnato a mano: mostra l'esito
+  const ris = state.risolti.get(state.attivo);
+  if (!w || ris) {
+    const r = ris || {};
+    const box = h('section', 'box ok esito',
+      el('p', 'box-title', `Punto risolto ${daChi(r.da)}`),
+      el('p', null, r.w?.title || ''),
+      r.prima && r.dopo ? h('p', 'prima-dopo', el('span', null, r.prima), el('span', null, '→'), el('span', null, r.dopo)) : null,
+      el('p', 'small', r.simulato ? 'Nell\'esempio è una simulazione: sul tuo pezzo CoForma lo verifica rileggendo il modello.' : r.manuale ? 'Segnato a mano: CoForma non l\'ha verificato sul modello.' : 'CoForma ha riletto il pezzo da Onshape e il punto non c\'è più.'));
+    host.append(box);
+    const p = prossimo(state.attivo);
+    host.append(h('div', 'row', p ? bottone(`Prossimo punto: ${p.numero}`, 'btn primary', () => apriPunto(p.id)) : bottone('Vai al Confronto', 'btn primary', () => vaiTab('confronto'))));
+    return;
+  }
+
+  const ign = state.ignorati.get(w.id);
+  host.append(h('header', 'det-head',
+    h('div', 'chips', el('span', `num ${w.sev}`, String(w.numero ?? '–')), el('span', `chip ${w.sev}`, SEV[w.sev].nome), w.comando ? el('span', 'chip', w.comando) : null, ign ? el('span', 'chip', 'Ignorato') : null),
+    el('h2', 'h2', w.title),
+    w.dove ? el('p', 'small muted', `Dove: ${w.dove}`) : null));
+
+  host.append(sezione('Cosa succede', el('p', null, w.cosa)));
+  host.append(sezione('Perché conta', el('p', null, w.perche)));
+  if (w.incertezza) {
+    const barra = el('div', `incertezza-barra l${w.incertezza.livello}`);
+    barra.append(el('i'), el('i'), el('i'));
+    host.append(sezione('Incertezza', h('div', 'incertezza', barra, el('p', 'small', w.incertezza.testo))));
+  }
+  host.append(sezione('Fonti', fontiCard(w.fonti || [], w.origine)));
+
+  const cosaFare = sezione('Cosa puoi fare', el('p', null, w.sintesi || ''));
+  if (w.valore) cosaFare.append(bottone(w.valore.domanda, 'link', (e) => openSheet('valore', e.currentTarget, { id: w.id })));
+  host.append(cosaFare);
+
+  // Guida al comando: passo per passo, oppure il promemoria se il comando è già noto
+  if (state.guida?.id === w.id) host.append(stepper(w));
+  else if (w.comando && memoria.comandi.includes(w.comando) && w.passi?.length) {
+    const ol = el('ol', 'passi-ricordo');
+    w.passi.forEach((p) => ol.append(el('li', null, p.t)));
+    host.append(h('section', 'box info', el('p', 'box-title', `Hai già usato ${w.comando}: ecco solo il promemoria`), ol));
+  }
+
+  const azioni = el('div', 'det-azioni');
+  if (w.passi?.length && state.guida?.id !== w.id) {
+    azioni.append(bottone(w.comando ? `Guida il comando ${w.comando}` : 'Guidami passo per passo', 'btn primary', () => {
+      state.guida = { id: w.id, passo: 0, esito: null };
+      addHistory(`Guida avviata: ${w.comando || 'passi'} sul punto ${w.numero}`);
+      renderAnalisi();
+    }));
+  }
+  if (ign) {
+    azioni.append(bottone('Riapri il punto', 'btn ghost', () => { state.ignorati.delete(w.id); addHistory(`Punto ${w.numero} riaperto`); renderBadge(); renderAnalisi(); }));
+  } else {
+    azioni.append(bottone('Ignora', 'btn ghost', (e) => openSheet('ignora', e.currentTarget, { id: w.id })));
+  }
+  if (w.facce?.length || w.spigoli?.length || w.pin) azioni.append(bottone('Mostra dove in Onshape', 'btn ghost', () => mostraInOnshape(w)));
+  azioni.append(bottone('Segna come sistemato', 'btn ghost', () => segnaSistemato(w)));
+  host.append(azioni);
+
+  // Approfondimento con l'AI (quella della chiave salvata): si continua nella Chat
+  // La persona scrive cosa non le è chiaro; il riassunto del punto parte comunque insieme
+  const domanda = el('textarea', 'approfondisci-testo');
+  domanda.id = `approfondisci-${w.numero ?? 'x'}`;
+  domanda.rows = 2;
+  domanda.maxLength = 400;
+  domanda.placeholder = 'Cosa non ti è chiaro? Es. «perché proprio 45°?», «dove trovo Chamfer?»';
+  domanda.value = bozzeDomanda.get(w.id) || '';
+  domanda.addEventListener('input', () => bozzeDomanda.set(w.id, domanda.value));
+  const etichetta = el('label', 'sr-only', 'Cosa non ti è chiaro di questo punto');
+  etichetta.htmlFor = domanda.id;
+  const spunti = h('div', 'chips approfondisci-spunti', ...[
+    'Non capisco perché è un problema',
+    'Come lo faccio in Onshape?',
+    'Fammi un esempio concreto',
+    'Da dove viene questo numero?',
+  ].map((t) => bottone(t, 'suggest', () => { domanda.value = t; bozzeDomanda.set(w.id, t); domanda.focus(); })));
+  const invia = () => { const q = domanda.value.trim(); bozzeDomanda.delete(w.id); approfondisci(w, q); };
+  domanda.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); invia(); } });
+  host.append(h('section', 'box ai approfondisci',
+    el('p', 'box-title', `Approfondisci con ${nomeAI()}`),
+    el('p', 'small', 'Scrivi cosa non ti è chiaro: la domanda va in Chat insieme al riassunto di questo punto, e poi puoi continuare a parlarci.'),
+    etichetta, domanda, spunti,
+    h('div', 'row', bottone(`Chiedi a ${nomeAI()}`, 'btn primary small', invia))));
+}
+const bozzeDomanda = new Map(); // domanda scritta ma non ancora mandata, per punto
+
+function stepper(w) {
+  const g = state.guida;
+  const n = w.passi.length;
+  const passo = w.passi[Math.min(g.passo, n - 1)];
+  const ultimo = g.passo >= n - 1;
+  const box = el('section', 'stepper');
+  const barra = el('div', 'passi-barra');
+  for (let i = 0; i < n; i++) barra.append(el('i', i <= g.passo ? 'on' : null));
+  box.append(h('div', 'stepper-head', el('span', 'overline', `Passo ${g.passo + 1} di ${n}`), el('span', 'nota-tu', 'Lo fai tu, non CoForma')), barra);
+  box.append(el('p', 'passo-t', passo.t));
+  if (passo.d) box.append(el('p', 'small', passo.d));
+  if (passo.sel) box.append(bottone(passo.sel === 'EDGE' ? 'Mostrami lo spigolo in Onshape' : 'Mostrami la faccia in Onshape', 'btn ghost small', () => mostraInOnshape(w, { solo: passo.sel })));
+  if (w.suggerimento && g.passo > 0 && !ultimo) box.append(h('div', 'box neutral', el('p', 'small', h('strong', null, 'Suggerimento: '), w.suggerimento)));
+
+  if (g.esito) {
+    const e = g.esito;
+    const tono = e.tipo === 'ancora' ? 'warn' : e.tipo === 'errore' ? 'danger' : 'neutral';
+    const esito = h('div', `box ${tono} esito`, el('p', 'box-title', e.titolo), el('p', 'small', e.testo));
+    if (e.tipo !== 'errore' || !Onshape.ctx.documentId) esito.append(bottone('Segna come sistemato', 'btn ghost small', () => segnaSistemato(w)));
+    if (e.tipo === 'ancora') esito.append(bottone('Rivedi i passi', 'link', () => { g.passo = 0; g.esito = null; renderAnalisi(); }));
+    box.append(esito);
+  }
+
+  const azioni = el('div', 'stepper-azioni');
+  azioni.append(bottone('Interrompi', 'btn ghost small', () => { state.guida = null; renderAnalisi(); }));
+  const nav = el('div', 'row');
+  if (g.passo > 0) nav.append(bottone('← Indietro', 'btn ghost small', () => { g.passo -= 1; g.esito = null; renderAnalisi(); }));
+  if (ultimo) {
+    const b = bottone(apiLoading ? 'Rileggo il pezzo…' : 'Ho fatto: ricontrolla', 'btn primary small', () => ricontrollaPunto(w));
+    b.disabled = apiLoading;
+    nav.append(b);
+  } else {
+    nav.append(bottone('Fatto, avanti →', 'btn primary small', () => { annota(`Guida del punto ${w.numero ?? ''}: fatto il passo ${g.passo + 1} di ${n} («${passo.t.slice(0, 90)}»)`); g.passo += 1; renderAnalisi(); }));
+  }
+  azioni.append(nav);
+  box.append(azioni);
+  return box;
+}
+
+// Rilegge il pezzo e dice se il punto è risolto, con la misura prima → dopo
+async function ricontrollaPunto(w) {
+  const g = state.guida;
+  if (!Onshape.ctx.documentId) {
+    g.esito = { tipo: 'anteprima', titolo: 'Nell\'esempio non posso rileggere il pezzo', testo: 'Sul tuo pezzo in Onshape il controllo è automatico. Qui, se hai provato il comando, puoi segnarlo come sistemato a mano.' };
+    renderAnalisi();
+    return;
+  }
+  renderAnalisi();
+  await loadModel({ rileggi: true, silenzioso: true, attribuisci: false });
+  if (Onshape.api.errore) {
+    g.esito = { tipo: 'errore', titolo: 'Non sono riuscito a rileggere il pezzo', testo: `${Onshape.api.errore} Riprova; se il server è spento puoi segnarlo a mano.` };
+    renderAnalisi();
+    return;
+  }
+  const ancora = ancoraPresente(w);
+  const mod = Onshape.api.modello;
+  const quando = `Controllato su Onshape alle ${oraSec(mod?.controllato || Date.now())}. `;
+  if (ancora) {
+    const invariato = mod?.invariato
+      ? 'In Onshape il pezzo non è cambiato dall\'ultima lettura: il comando non è stato confermato con ✓, oppure è in un altro Part Studio. '
+      : 'Il pezzo è cambiato, ma questo punto c\'è ancora. ';
+    g.esito = { tipo: 'ancora', titolo: `Punto ${w.numero}: ancora da sistemare`, testo: `${quando}${invariato}${ancora.misura?.etichetta ? `${ancora.misura.etichetta}: ora ${ancora.misura.prima}. ` : ''}${ancora.breve ? `${ancora.breve[0].toUpperCase()}${ancora.breve.slice(1)}. ` : ''}Controlla il comando e riprova.` };
+    if (ancora.id !== w.id) { state.attivo = ancora.id; state.guida = { ...g, id: ancora.id }; }
+    addHistory(`Ricontrollo del punto ${w.numero}: ancora da sistemare`, 'coforma');
+    renderAnalisi();
+    return;
+  }
+  const dopo = misuraDopo(w);
+  state.risolti.set(w.id, { numero: w.numero, w, da: 'te', prima: w.misura?.prima, dopo, quando: new Date() });
+  if (w.comando && !memoria.comandi.includes(w.comando)) { memoria.comandi.push(w.comando); salvaMemoria(); }
+  state.guida = null;
+  addHistory(`Punto ${w.numero} risolto da te · ${w.title}${w.misura?.prima && dopo ? ` (${w.misura.prima} → ${dopo})` : ''}`, 'tu');
+  toast(`Punto ${w.numero} risolto`, { bubble: true });
+  renderBadge();
+  renderAnalisi();
+  renderVincoli();
+}
+
+function ancoraPresente(w) {
+  const suoi = new Set([...(w.facce || []), ...(w.spigoli || [])]);
+  return avvisi.find((a) => a.problema.tipo === w.problema.tipo
+    && (a.id === w.id || [...(a.facce || []), ...(a.spigoli || [])].some((x) => suoi.has(x)))) || null;
+}
+
+function misuraDopo(w) {
+  const dati = Onshape.api.analisi;
+  const t = w.problema.tipo;
+  if (['parete', 'boss', 'radice'].includes(t) && dati) {
+    const m = (w.facce || []).map((id) => Analisi.spessoreFaccia(dati, id)).filter(Number.isFinite);
+    if (m.length) return mmT(Math.min(...m));
+  }
+  if (t === 'denti' || t === 'radice' || t === 'spigoli') return 'raccordo presente';
+  if (t === 'sbalzo') return 'sotto 45°';
+  return 'sistemato';
+}
+
+function segnaSistemato(w) {
+  state.risolti.set(w.id, { numero: w.numero, w, da: 'te', manuale: true, prima: w.misura?.prima, quando: new Date() });
+  state.ignorati.delete(w.id);
+  state.guida = null;
+  addHistory(`Punto ${w.numero} segnato come sistemato · ${w.title}`, 'tu');
+  renderBadge();
+  renderAnalisi();
+  renderVincoli();
+}
+
+$('#ricontrolla-tutto').addEventListener('click', () => loadModel({ rileggi: true }));
+
+// «Mostra dove in Onshape»: porta la vista vicino al punto.
+// - Nella mappa di CoForma la vista si avvicina e gira verso il punto.
+// - In Onshape le facce e gli spigoli del punto vengono evidenziati (requestSelectionHighlight):
+//   Onshape non permette a un'app di muovere la sua vista, quindi CoForma dice come
+//   avvicinarsi con un clic (selezione + «Zoom to selection»).
+// solo: 'FACE' o 'EDGE' per mostrare solo quel tipo (passo della guida)
+async function mostraInOnshape(w, { solo = null } = {}) {
+  if (!w) return;
+  const facce = solo === 'EDGE' ? [] : (w.facce || []);
+  const spigoli = solo === 'FACE' ? [] : (w.spigoli || []);
+  annota(`Chiede di vedere in Onshape il punto ${w.numero ?? ''} · ${w.title}`);
+  // La mappa di CoForma: subito, anche fuori da Onshape
+  const m = mappe.analisi ? await mappe.analisi : null;
+  m?.inquadra?.(w.pin || null);
+  $('#mappa')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  const cosa = spigoli.length && !facce.length ? (spigoli.length > 1 ? 'gli spigoli' : 'lo spigolo') : facce.length > 1 ? 'le facce' : 'la faccia';
+  const evid = { 'la faccia': 'evidenziata', 'le facce': 'evidenziate', 'lo spigolo': 'evidenziato', 'gli spigoli': 'evidenziati' }[cosa];
+  const consiglio = `clicca ${cosa} ${evid}, poi tasto destro → Zoom to selection`;
+  if (Onshape.linked && Onshape.highlight({ facce, spigoli })) {
+    toast(`Punto ${w.numero ?? ''} evidenziato in Onshape: per avvicinarti ${consiglio}`, { bubble: true, durata: 6000 });
+    return;
+  }
+  if (Onshape.hosted) {
+    toast(`Punto ${w.numero ?? ''}${w.dove ? ` (${w.dove})` : ''}: guardalo nella mappa di CoForma e cerca la stessa zona in Onshape`, { bubble: true, durata: 6000 });
+    return;
+  }
+  toast(inEsempio() ? 'Nell\'esempio la vista si avvicina solo nella mappa di CoForma' : 'La mappa di CoForma si è avvicinata al punto');
+}
+
+// Chiede a Onshape di far selezionare uno spigolo o una faccia (solo con l'app registrata)
+async function selectInOnshape(entity) {
+  const what = entity === 'EDGE' ? 'lo spigolo' : 'la faccia';
+  if (Onshape.hosted) {
+    toast(`Seleziona ${what} nel modello di Onshape: guarda il punto colorato sulla mappa`, { bubble: true });
+    return null;
+  }
+  if (!Onshape.linked) {
+    toast(`In Onshape ora selezioneresti ${what}`);
+    return null;
+  }
+  toast(`Seleziona ${what} nel modello`);
+  const result = await Onshape.request('requestSelection', { entityTypeSpecifier: [entity], requiredSelectionCount: 1 });
+  toast(result ? 'Selezione ricevuta da Onshape' : 'Onshape non ha risposto alla selezione');
+  return result;
+}
+
+/* —— Mappe 3D (si caricano solo quando servono) —— */
+let modMappa = null;
+const mappe = {};
+function mappa(nome, hostSel, onPick) {
+  if (!modMappa) modMappa = import('./mappa.js').catch(() => null);
+  if (!mappe[nome]) {
+    mappe[nome] = modMappa.then((m) => {
+      if (!m) return null;
+      try { return m.crea($(hostSel), onPick); } catch { return null; } // WebGL non disponibile
+    });
+  }
+  return mappe[nome];
+}
+
+let ultimoInquadrato = null;
+async function aggiornaMappa() {
+  const dati = datiPezzo();
+  const note = $('#mappa-note');
+  if (!dati) {
+    $('#mappa').replaceChildren(el('div', 'mappa-vuota', 'La mappa compare quando CoForma legge un pezzo.'));
+    note.textContent = '';
+    return;
+  }
+  const m = await mappa('analisi', '#mappa', (id) => apriPunto(id));
+  if (!m) { note.textContent = 'Mappa non disponibile in questo browser'; return; }
+  const visibili = avvisi.filter((a) => aperto(a) || a.id === state.attivo);
+  m.mostra(dati, visibili, state.attivo);
+  if (state.attivo !== ultimoInquadrato) {
+    ultimoInquadrato = state.attivo;
+    m.inquadra?.(attivo()?.pin || null);
+  }
+  m.scala(state.scala ? memoria.pxMm : null);
+  note.textContent = state.scala ? `Scala 1:1 · calibrata su una carta da 85,6 mm` : inEsempio() ? 'Esempio · trascina per ruotare, tocca un numero' : 'Trascina per ruotare · tocca un numero';
+}
+
+$('#scala11').addEventListener('click', (e) => {
+  if (!state.scala && !memoria.pxMm) { openSheet('calibra', e.currentTarget); return; }
+  state.scala = !state.scala;
+  e.currentTarget.setAttribute('aria-pressed', String(state.scala));
+  $('#mappa').classList.toggle('is-scala', state.scala);
+  aggiornaMappa();
+});
+
+/* —— Confronto: un parametro alla volta, con le decisioni fissate —— */
+const NODI = [
+  { k: 'materiale', nome: 'Materiale', tipo: 'scelta', valori: Object.keys(MATERIALI) },
+  { k: 'riempimento', nome: 'Riempimento', tipo: 'range', min: 10, max: 100, step: 5, unita: '%' },
+  { k: 'perimetri', nome: 'Perimetri', tipo: 'passi', min: 2, max: 6 },
+];
+
+function volumeAttuale() {
+  const info = infoPezzo();
+  return info.volume ? info.volume + (state.scelta?.modo === 'simulata' ? state.scelta.volumeAgg || 0 : 0) : null;
+}
+
+function renderConfronto() {
+  const pronto = Boolean(state.scelta && state.profilo);
+  $('#confronto-vuoto').hidden = pronto;
+  $('#confronto-pieno').hidden = !pronto;
+  if (!pronto || state.tab !== 'confronto') return;
+
+  const ord = ordinePriorita();
+  $('#fissate').replaceChildren(
+    el('span', 'chip lock', `Strategia ${state.scelta.id} · ${state.scelta.nome}`),
+    el('span', 'chip lock', `Uso: ${USI[state.uso].split(' (')[0]}`),
+    el('span', 'chip lock', `Ordine: ${ord.map((p) => p.breve || p.nome).join(' > ')}`),
+  );
+
+  const nodi = $('#nodi');
+  nodi.replaceChildren();
+  NODI.forEach((n) => {
+    const bloccato = state.bloccati.has(n.k);
+    const box = el('div', `nodo${bloccato ? ' is-locked' : ''}`);
+    const lock = bottone(bloccato ? 'Bloccato' : 'Blocca', 'lock-btn', () => {
+      if (bloccato) state.bloccati.delete(n.k); else state.bloccati.add(n.k);
+      annota(`Confronto: ${bloccato ? 'sblocca' : 'blocca'} ${n.k}`);
+      renderConfronto();
+    });
+    lock.setAttribute('aria-pressed', String(bloccato));
+    lock.setAttribute('aria-label', `${bloccato ? 'Sblocca' : 'Blocca'} ${n.nome.toLowerCase()}`);
+    const valore = state.prova[n.k];
+    box.append(h('div', 'nodo-head', el('strong', null, n.nome), lock));
+    if (n.tipo === 'scelta') {
+      const seg = el('div', 'seg');
+      seg.setAttribute('role', 'group');
+      seg.setAttribute('aria-label', n.nome);
+      n.valori.forEach((v) => {
+        const b = bottone(v, null, () => { state.prova[n.k] = v; annota(`Confronto: prova ${n.k} = ${v}`); renderConfronto(); });
+        b.setAttribute('aria-pressed', String(v === valore));
+        b.disabled = bloccato;
+        seg.append(b);
+      });
+      box.append(seg);
+    } else if (n.tipo === 'range') {
+      const r = el('input');
+      Object.assign(r, { type: 'range', min: n.min, max: n.max, step: n.step, value: valore, disabled: bloccato });
+      r.setAttribute('aria-label', n.nome);
+      const out = el('span', 'small mono', `${valore}${n.unita}`);
+      r.addEventListener('input', () => { out.textContent = `${r.value}${n.unita}`; });
+      r.addEventListener('change', () => { state.prova[n.k] = Number(r.value); annota(`Confronto: prova ${n.k} = ${r.value}`); renderConfronto(); });
+      box.append(h('div', 'row', r, out));
+    } else {
+      const meno = bottone('−', null, () => { state.prova[n.k] = Math.max(n.min, valore - 1); annota(`Confronto: prova ${n.k} = ${state.prova[n.k]}`); renderConfronto(); });
+      const piu = bottone('+', null, () => { state.prova[n.k] = Math.min(n.max, valore + 1); annota(`Confronto: prova ${n.k} = ${state.prova[n.k]}`); renderConfronto(); });
+      meno.setAttribute('aria-label', `Meno ${n.nome.toLowerCase()}`);
+      piu.setAttribute('aria-label', `Più ${n.nome.toLowerCase()}`);
+      meno.disabled = bloccato || valore <= n.min;
+      piu.disabled = bloccato || valore >= n.max;
+      box.append(h('div', 'stepper-num', meno, el('output', null, String(valore)), piu));
+    }
+    nodi.append(box);
+  });
+
+  // Tabella attuale / prova
+  const info = infoPezzo();
+  const base = { volume: volumeAttuale(), area: info.area, altezza: info.altezza };
+  const a = base.volume ? stimaStampa(base, state.profilo, state.profilo.materiale) : null;
+  const p = base.volume ? stimaStampa(base, state.prova, state.prova.materiale) : null;
+  const tbody = $('#tabella tbody');
+  tbody.replaceChildren();
+  const righe = [
+    ['Tempo di stampa', (s) => fmtMin(s.minuti), (s) => s.minuti, false],
+    ['Materiale', (s) => `${Math.round(s.grammi)} g`, (s) => s.grammi, false],
+    ['Costo', (s) => euro(s.costo), (s) => s.costo, false],
+    ['Robustezza (indice)', (s) => `${s.robustezza}/100`, (s) => s.robustezza, true],
+    ['Incertezza', (s) => `±${s.incertezza}%`, null, null],
+  ];
+  righe.forEach(([nome, fmt, val, piuMeglio]) => {
+    const tr = el('tr');
+    tr.append(el('td', null, nome), el('td', null, a ? fmt(a) : '—'));
+    const td = el('td');
+    td.append(el('strong', null, p ? fmt(p) : '—'));
+    if (a && p && val) {
+      const d = val(p) - val(a);
+      const rel = val(a) ? d / val(a) : 0;
+      if (Math.abs(rel) >= 0.01) {
+        const meglio = piuMeglio ? d > 0 : d < 0;
+        td.append(el('span', `delta ${meglio ? 'meglio' : 'peggio'}`, `${d > 0 ? '+' : ''}${Math.round(rel * 100)}%`));
+      } else td.append(el('span', 'delta pari', 'uguale'));
+    }
+    tr.append(td);
+    tbody.append(tr);
+  });
+  if (!a) tbody.append(h('tr', null, h('td', null, 'Per stimare tempo e peso serve il volume del pezzo.')));
+
+  // Perché cambia
+  const perche = $('#perche-cambia');
+  const diversi = NODI.filter((n) => state.prova[n.k] !== state.profilo[n.k]);
+  const frasi = [];
+  diversi.forEach((n) => {
+    if (n.k === 'materiale') frasi.push(MATERIALI[state.prova.materiale].perche);
+    if (n.k === 'riempimento') frasi.push(state.prova.riempimento > state.profilo.riempimento ? 'Più riempimento: più materiale dentro al pezzo, quindi più peso e tempo; la robustezza cresce meno che in proporzione.' : 'Meno riempimento: pezzo più leggero e veloce, ma più debole dentro.');
+    if (n.k === 'perimetri') {
+      const soglia = Analisi.sogliePer(state.prova).parete;
+      frasi.push(`${state.prova.perimetri > state.profilo.perimetri ? 'Più' : 'Meno'} perimetri: ogni parete ha ${state.prova.perimetri} linee da 0,4 mm. Con questa prova CoForma consiglierebbe pareti da almeno ${mmT(soglia)}: se la usi, l'Analisi si aggiorna.`);
+    }
+  });
+  perche.replaceChildren(el('p', 'box-title', 'Perché cambia'),
+    el('p', 'small', frasi.length ? frasi.join(' ') : 'Cambia un parametro qui sopra per vedere l\'effetto: gli altri restano quelli della strategia.'));
+  $('#usa-prova').disabled = !diversi.length;
+
+  aggiornaSpessori();
+}
+
+async function aggiornaSpessori() {
+  const dati = datiPezzo();
+  const leg = $('#legenda-spessori');
+  const soglia = Analisi.sogliePer(state.prova).parete;
+  const critico = Analisi.SOGLIE.critico;
+  leg.replaceChildren(
+    h('li', null, el('i', null), `sotto ${mmT(critico)}`),
+    h('li', null, el('i', null), `sotto ${mmT(soglia)} (${state.prova.perimetri} perimetri)`),
+    h('li', null, el('i', null), 'oltre: più scuro = più spesso'),
+  );
+  const [c1, c2, c3] = $$('i', leg);
+  c1.style.background = '#d64545'; c2.style.background = '#e39a2d'; c3.style.background = 'linear-gradient(90deg,#bfe6eb,#08808f)';
+  if (!dati) {
+    $('#mappa-spessori').replaceChildren(el('div', 'mappa-vuota', 'La mappa degli spessori compare quando CoForma legge un pezzo.'));
+    return;
+  }
+  const m = await mappa('spessori', '#mappa-spessori', () => {});
+  if (!m) return;
+  m.spessori(dati, Analisi.spessori(dati), { critico, soglia });
+}
+
+$('#prova-reset').addEventListener('click', () => {
+  if (!state.profilo) return;
+  state.prova = { ...state.profilo };
+  renderConfronto();
+});
+$('#usa-prova').addEventListener('click', () => {
+  const prima = profiloNome(state.profilo);
+  state.profilo = { ...state.prova };
+  addHistory(`Profilo cambiato nel Confronto: ${prima} → ${profiloNome(state.profilo)}`, 'tu');
+  toast('Profilo di stampa aggiornato');
+  ricalcola();
+  renderVincoli();
+});
+$('#procedi').addEventListener('click', (e) => openSheet('export', e.currentTarget));
+
+/* —— Pop-up da destra —— */
+let lastOpener = null;
+
+function closeSheet() {
+  if ($('#sheet').hidden) return;
+  $('#sheet').hidden = true;
+  $('#sheet-backdrop').hidden = true;
+  lastOpener?.focus?.();
+}
+
+function sheetShell({ eyebrow, title, chat = false }) {
+  $('#sheet-eyebrow').textContent = eyebrow;
+  $('#sheet-title').textContent = title;
+  $('#sheet-actions').replaceChildren();
+  const body = $('#sheet-body');
+  body.replaceChildren();
+  body.classList.toggle('is-chat', chat);
+  return body;
+}
+
+const SHEETS = {
+  aiuto() {
+    const body = sheetShell({ eyebrow: 'CoForma', title: 'Come funziona' });
+    const passi = el('ol', 'lista');
+    [
+      'Vincoli: scegli l\'uso del pezzo e quanto contano resistenza, velocità ed estetica.',
+      'Strategie: CoForma propone tre strategie. Ne selezioni una: solo allora CoForma la applica (Move face sulle pareti indicate) e la puoi annullare.',
+      'Analisi: i punti da guardare, numerati sulla mappa. I comandi li fai tu in Onshape, con la guida passo per passo; poi CoForma ricontrolla.',
+      'Confronto: provi materiale, riempimento e perimetri uno alla volta e vedi tempo, peso, costo e robustezza stimati.',
+      'Esportazione: una checklist, il report delle decisioni e lo STL.',
+    ].forEach((t) => passi.append(el('li', null, t)));
+    body.append(h('section', 'sheet-sez', el('h3', null, 'I passi'), passi));
+    body.append(h('section', 'box info', el('p', 'box-title', 'Le decisioni restano tue'), el('p', 'small', 'CoForma modifica il modello solo quando selezioni una strategia, e lo scrive nella cronologia. Tutto il resto lo proponi o lo fai tu.')));
+    const modi = el('ul', 'lista');
+    [
+      ['App registrata', 'dentro Onshape: legge il pezzo, può chiedere di selezionare spigoli e facce.'],
+      ['Estensione del browser', 'sopra Onshape: legge il pezzo; la selezione la fai a mano.'],
+      ['Anteprima', 'fuori da Onshape: lavora sull\'ingranaggio d\'esempio e simula le modifiche.'],
+    ].forEach(([k, v]) => modi.append(h('li', null, h('strong', null, `${k}: `), v)));
+    body.append(h('section', 'sheet-sez', el('h3', null, 'Dove gira'), modi));
+    body.append(el('p', 'micro', 'Le misure sono stime sulla forma del pezzo, non simulazioni. Tempo, peso e costo valgono ±25%.'));
+  },
+
+  ai() {
+    const AI = window.CoFormaAI;
+    const body = sheetShell({ eyebrow: 'Chat', title: 'Impostazioni AI' });
+    if (!AI) {
+      body.innerHTML = '<p class="help">La modalità AI non è disponibile in questa pagina: il modulo <code>ai.js</code> non si è caricato. Apri CoForma dall\'estensione o da <code>node server.js</code>, non dal file.</p>';
+      return;
+    }
+    body.innerHTML = `
+      <p class="help">In <strong>AI libera</strong> la Chat usa l'AI della chiave che salvi qui: <strong>Claude</strong> (Anthropic), <strong>ChatGPT</strong> (OpenAI) o <strong>Gemini</strong> (Google). Risponde a qualsiasi domanda sul pezzo, cita le fonti, sa già cosa hai fatto nel pannello e può usarlo per te (cambiare scheda, priorità, uso, provare un materiale nel Confronto…). Non applica strategie, non modifica il modello e non spunta le conferme che spettano a te.</p>
+      <div class="pane">
+        <p class="pane-title">Modalità</p>
+        <div data-slot="switch"></div>
+        <p class="micro">Demo guidata: risposte preparate, uguali per tutti, utile per i test di usabilità. AI libera: risposte generate, ogni volta diverse.</p>
+      </div>
+      <div class="pane">
+        <p class="pane-title">Chiave API</p>
+        <p class="help" id="key-state"></p>
+        <label class="field">
+          <span>Nuova chiave (Claude «sk-ant-…», ChatGPT «sk-…» o Gemini «AIza…»)</span>
+          <input type="password" id="key-input" autocomplete="off" spellcheck="false" placeholder="sk-ant-…  ·  sk-…  ·  AIza…">
+        </label>
+        <div class="row-actions">
+          <button type="button" class="btn primary" id="key-save">Verifica e salva</button>
+          <button type="button" class="btn ghost" id="key-clear">Rimuovi chiave</button>
+        </div>
+        <p class="micro" id="key-msg" role="status" aria-live="polite"></p>
+        <p class="micro">La chiave si crea su console.anthropic.com (Claude), platform.openai.com (ChatGPT) o aistudio.google.com (Gemini). Resta solo in questo browser (${Onshape.hosted ? 'memoria dell\'estensione' : 'memoria di questa pagina'}): non va mai condivisa né messa nel codice. Si paga a consumo sul tuo account; un messaggio della chat costa in genere qualche centesimo. Modelli usati: ${AI.PROVIDERS.map((p) => `${p.nome} → ${p.modello}`).join(' · ')}.</p>
+      </div>`;
+    $('[data-slot="switch"]', body).append(modeSwitch({ inSettings: true }));
+    const syncKey = () => {
+      $('#key-state', body).textContent = AI.hasKey ? `Chiave salvata: ${AI.maskedKey()} · ${AI.provider?.nome || 'AI'} (${AI.provider?.azienda || '—'})` : 'Nessuna chiave salvata.';
+      $('#key-clear', body).disabled = !AI.hasKey;
+    };
+    AI.ready.then(syncKey);
+    syncKey();
+    $('#key-save', body).addEventListener('click', async (e) => {
+      const button = e.currentTarget; // dopo un await e.currentTarget non c'è più
+      const key = $('#key-input', body).value.trim();
+      const msg = $('#key-msg', body);
+      if (!key) { msg.textContent = 'Incolla prima la chiave.'; return; }
+      button.disabled = true;
+      const quale = AI.riconosci(key);
+      if (!quale) { msg.textContent = 'Non riconosco questa chiave: deve iniziare con «sk-ant-» (Claude), «sk-» (ChatGPT) o «AIza» (Gemini).'; return; }
+      msg.textContent = `Chiave di ${quale.nome} (${quale.azienda}): la verifico con una richiesta di prova…`;
+      const res = await AI.testKey(key);
+      button.disabled = false;
+      if (!res.ok) { msg.textContent = res.text; return; }
+      await AI.saveKey(key);
+      await AI.setMode('ai');
+      $('#key-input', body).value = '';
+      msg.textContent = `Chiave di ${AI.provider?.nome} valida e salvata. Chat in modalità AI libera.`;
+      renderAnalisi();
+      syncKey();
+      $('[data-slot="switch"]', body).replaceChildren(modeSwitch({ inSettings: true }));
+      syncChatHead();
+    });
+    $('#key-clear', body).addEventListener('click', async () => {
+      await AI.clearKey();
+      await AI.setMode('demo');
+      $('#key-msg', body).textContent = 'Chiave rimossa. Chat tornata in demo guidata.';
+      syncKey();
+      $('[data-slot="switch"]', body).replaceChildren(modeSwitch({ inSettings: true }));
+      syncChatHead();
+    });
+  },
+
+  strategia({ id }) {
+    const s = strategie.find((x) => x.id === id);
+    if (!s) return;
+    const body = sheetShell({ eyebrow: `Strategia ${s.id} · proposta di CoForma`, title: s.nome });
+    const applicata = state.scelta?.id === s.id;
+    const sel = bottone(applicata ? 'Applicata' : 'Seleziona', 'btn primary small', () => seleziona(s.id));
+    sel.disabled = applicata || Boolean(state.applicando);
+    $('#sheet-actions').append(s.consigliata ? el('span', 'chip teal', 'Consigliata') : el('span', 'chip ai', 'Proposta'), sel);
+
+    const lista = (voci) => { const ul = el('ul', 'lista'); voci.forEach((v) => ul.append(el('li', null, v))); return ul; };
+    body.append(h('section', 'sheet-sez', el('h3', null, 'Cosa propone'), el('p', null, s.cosa),
+      s.modifiche.length ? el('p', 'small muted', 'Se la selezioni, CoForma aggiunge in Onshape una feature Move face per ogni gruppo di pareti, rilegge il pezzo per verificarla e te la fa annullare.') : null));
+    body.append(h('section', 'sheet-sez', el('h3', null, 'Perché per te'), el('p', null, s.perche)));
+    body.append(h('section', 'sheet-sez', el('h3', null, 'Pro'), lista(s.pro)));
+    body.append(h('section', 'sheet-sez', el('h3', null, 'Contro'), lista(s.contro.length ? s.contro : ['Nessun contro evidente con le tue priorità.'])));
+    if (s.stima) body.append(h('section', 'sheet-sez', el('h3', null, 'Stime'), el('p', null, `~${fmtMin(s.stima.minuti)} · ~${Math.round(s.stima.grammi)} g di ${s.profilo.materiale} · ~${euro(s.stima.costo)} · robustezza ${s.stima.robustezza}/100`)));
+    body.append(h('section', 'sheet-sez', el('h3', null, 'Incertezza'), el('p', 'small', s.incertezza)));
+    body.append(h('section', 'sheet-sez', el('h3', null, 'Fonti'), fontiCard(['strategie', 'perimetri', MATERIALI[s.profilo.materiale].fonte, 'stime'])));
+    const chat = createChat({ kind: 'strategy', strategy: s });
+    body.append(h('section', 'sheet-sez', el('h3', null, 'Chiedi su questa strategia'), chat.el));
+  },
+
+  avviso({ id }) {
+    const s = strategie.find((x) => x.id === id);
+    const best = strategie.find((x) => x.consigliata);
+    if (!s || !best) return;
+    const body = sheetShell({ eyebrow: `Strategia ${s.id}`, title: 'Non segue del tutto il tuo ordine' });
+    const p = pesi();
+    const perde = PRIORITA.reduce((a, x) => (p[x.k] * (best.livelli[x.k] - s.livelli[x.k]) > p[a.k] * (best.livelli[a.k] - s.livelli[a.k]) ? x : a), PRIORITA[0]);
+    body.append(h('section', 'box warn',
+      el('p', 'box-title', `La ${best.id} · ${best.nome} segue meglio le tue priorità`),
+      el('p', 'small', `La ${s.id} segue il tuo ordine al ${s.fit}%, la ${best.id} al ${best.fit}%. ${best.livelli[perde.k] > s.livelli[perde.k] ? `Perdi soprattutto in ${perde.nome.toLowerCase()} (priorità ${state.priorita[perde.k]}): ${s.livelli[perde.k]} su 4 contro ${best.livelli[perde.k]} su 4.` : ''}`)));
+    body.append(el('p', null, 'Puoi applicarla lo stesso: la scelta è tua e la cronologia la registra come tale.'));
+    body.append(h('div', 'sheet-azioni',
+      bottone('Torna alle strategie', 'btn ghost', closeSheet),
+      bottone('Applica comunque', 'btn primary', () => applica(s.id, { forzata: true }))));
+  },
+
+  valore({ id }) {
+    const w = avvisi.find((a) => a.id === id);
+    if (!w?.valore) return;
+    const v = w.valore;
+    const body = sheetShell({ eyebrow: `Punto ${w.numero}`, title: v.domanda });
+    body.append(el('p', null, v.testo));
+    const t = el('table', 'valore-tab');
+    v.righe.forEach((r) => t.append(h('tr', r.proposto ? 'proposto' : null, el('td', null, r.v), el('td', null, r.e))));
+    body.append(h('section', 'pane', t));
+    body.append(h('section', 'sheet-sez', el('h3', null, 'Fonti'), fontiCard(v.fonti || [])));
+  },
+
+  ignora({ id }) {
+    const w = avvisi.find((a) => a.id === id);
+    if (!w) return;
+    const body = sheetShell({ eyebrow: `Punto ${w.numero}`, title: 'Perché lo ignori?' });
+    body.append(el('p', 'small', 'Lo sposti nell\'archivio. Il motivo resta nella cronologia, per te e per chi rivede il progetto.'));
+    const motivi = ['Non è un problema per questo pezzo', 'Lo sistemo più avanti', 'Lo verifico con una stampa di prova', 'Altro'];
+    const form = el('div', 'pane');
+    motivi.forEach((m, i) => {
+      const lab = el('label', 'check');
+      const r = el('input');
+      Object.assign(r, { type: 'radio', name: 'motivo', value: m, checked: i === 0 });
+      lab.append(r, el('span', null, m));
+      form.append(lab);
+    });
+    const nota = el('textarea');
+    nota.rows = 2;
+    nota.maxLength = 200;
+    nota.placeholder = 'Nota (facoltativa)';
+    form.append(h('label', 'field', el('span', 'small', 'Nota'), nota));
+    body.append(form);
+    body.append(h('div', 'sheet-azioni', bottone('Annulla', 'btn ghost', closeSheet), bottone('Ignora il punto', 'btn primary', () => {
+      const motivo = [$('input[name="motivo"]:checked', form)?.value, nota.value.trim()].filter(Boolean).join(': ');
+      state.ignorati.set(w.id, { numero: w.numero, w, motivo });
+      addHistory(`Punto ${w.numero} ignorato · ${w.title} · ${motivo}`, 'tu');
+      state.attivo = null;
+      state.guida = null;
+      closeSheet();
+      renderBadge();
+      renderAnalisi();
+      renderVincoli();
+    })));
+  },
+
+  fonti() {
+    const body = sheetShell({ eyebrow: 'Confronto', title: 'Fonti tecniche' });
+    body.append(el('p', 'small', 'Ogni numero ha una provenienza. Le schede tecniche hanno il link; le ipotesi di CoForma sono scritte come tali e puoi cambiarle qui sotto.'));
+    body.append(fontiCard(Object.keys(SOURCES).filter((k) => k !== 'general')));
+    const ip = el('div', 'ipotesi');
+    ip.append(el('strong', 'small', 'Materiale'), el('strong', 'small', '€/kg'), el('strong', 'small', 'flusso mm³/s'));
+    Object.values(MATERIALI).forEach((m) => {
+      const prezzo = el('input', 'num-input');
+      Object.assign(prezzo, { type: 'number', min: 1, max: 500, step: 1, value: m.prezzo });
+      prezzo.setAttribute('aria-label', `Prezzo ${m.nome} in euro al chilo`);
+      const flusso = el('input', 'num-input');
+      Object.assign(flusso, { type: 'number', min: 1, max: 40, step: 0.5, value: m.flusso });
+      flusso.setAttribute('aria-label', `Flusso ${m.nome} in millimetri cubi al secondo`);
+      const salva = () => {
+        const pz = Number(prezzo.value);
+        const fl = Number(flusso.value);
+        if (pz > 0) m.prezzo = pz;
+        if (fl > 0) m.flusso = fl;
+        memoria.ipotesi[m.nome] = { prezzo: m.prezzo, flusso: m.flusso };
+        salvaMemoria();
+        if (state.generate) strategie = calcolaStrategie();
+        renderVincoli();
+        renderConfronto();
+      };
+      prezzo.addEventListener('change', salva);
+      flusso.addEventListener('change', salva);
+      ip.append(el('span', null, m.nome), prezzo, flusso);
+    });
+    body.append(h('section', 'pane', el('p', 'pane-title', 'Le tue ipotesi'), ip,
+      el('p', 'micro', 'Il prezzo al kg e il flusso della tua stampante cambiano costo e tempo. Restano in questo browser.')));
+    body.append(h('section', 'box warn', el('p', 'box-title', 'Controlla la tua bobina'), el('p', 'small', 'Densità e resistenza cambiano tra marche e lotti: i valori qui vengono dalle schede di alcuni produttori. Per un pezzo che lavora, usa la scheda del filo che stampi.')));
+  },
+
+  history() {
+    const body = sheetShell({ eyebrow: 'Decisioni', title: 'Cronologia' });
+    if (!state.history.length) {
+      body.append(el('p', 'help', 'Nessuna decisione ancora. Vincoli, strategie, punti risolti o ignorati e scelte nel Confronto compaiono qui.'));
+      return;
+    }
+    const TAG = { proposta: ['chip ai', 'Proposta CoForma'], tu: ['chip teal', 'Tua scelta'], ai: ['chip ai', 'AI, su tua richiesta'], coforma: ['chip', 'Esito'] };
+    const ul = el('ul', 'history-list');
+    state.history.forEach((x) => {
+      const [cls, nome] = TAG[x.tipo] || TAG.coforma;
+      ul.append(h('li', null, h('div', 'h-top', el('span', cls, nome), el('time', null, ora(x.time))), el('span', null, x.text)));
+    });
+    body.append(ul);
+  },
+
+  onshape() {
+    const body = sheetShell({
+      eyebrow: Onshape.linked ? 'App registrata' : Onshape.hosted ? 'Estensione del browser' : 'Anteprima fuori da Onshape',
+      title: 'Collegamento Onshape',
+    });
+    body.append(el('p', 'help', Onshape.linked
+      ? 'CoForma riceve il documento aperto e scambia messaggi con Onshape.'
+      : Onshape.hosted
+        ? 'CoForma è mostrato sopra Onshape dall\'estensione del browser: conosce il documento aperto, ma non può selezionare nel modello. I fumetti compaiono sopra la pagina di Onshape.'
+        : 'Il pannello è aperto fuori da Onshape: lavora sull\'ingranaggio d\'esempio e i messaggi vengono solo registrati qui.'));
+    const api = el('div', 'pane');
+    api.id = 'api-pane';
+    body.append(api);
+    renderApiPane(api);
+    body.append(h('section', 'pane', el('p', 'pane-title', 'Modifiche al modello'), el('p', 'small', 'Le strategie scrivono feature Move face tramite server.js. Servono chiavi API con il permesso «Application can write to your documents» e un workspace (non una versione). Senza permesso CoForma usa solo il profilo di stampa e lo dice.')));
+    const dl = el('dl', 'ctx');
+    Object.entries(Onshape.ctx).forEach(([k, v]) => dl.append(el('dt', null, k), el('dd', null, v ?? '—')));
+    body.append(h('div', 'pane', el('p', 'pane-title', 'Documento'), dl));
+    const ol = el('ol', 'log');
+    Onshape.log.forEach(({ direction, data, time }) => {
+      ol.append(el('li', direction, `${time.toLocaleTimeString('it-IT')} ${direction === 'in' ? '←' : '→'} ${JSON.stringify(data)}`));
+    });
+    body.append(h('div', 'pane', el('p', 'pane-title', 'Messaggi (più recenti in alto)'), ol));
+  },
+
+  export() {
+    const body = sheetShell({ eyebrow: 'Esportazione', title: 'Prima di esportare' });
+    const info = infoPezzo();
+    const aperti = puntiAperti();
+    const alti = aperti.filter((a) => a.sev === 'high').length;
+    const dl = el('dl', 'pezzo-dati');
+    [
+      ['Pezzo', `${info.nome}${info.esempio && !/esempio/i.test(info.nome) ? ' (esempio)' : ''}`],
+      ['Strategia', state.scelta ? `${state.scelta.id} · ${state.scelta.nome}` : '—'],
+      ['Profilo', profiloNome(state.profilo)],
+      ['Punti aperti', aperti.length ? `${aperti.length}${alti ? `, di cui ${alti} da sistemare prima di stampare` : ''}` : 'nessuno'],
+      ['Risolti', String(state.risolti.size)],
+    ].forEach(([k, v]) => dl.append(el('dt', null, k), el('dd', null, v)));
+    body.append(h('section', 'pane', el('p', 'pane-title', 'Riepilogo'), dl));
+    const tr = el('ul', 'lista');
+    state.history.slice(0, 5).forEach((x) => tr.append(el('li', 'small', x.text)));
+    body.append(h('section', 'sheet-sez', el('h3', null, 'Traccia delle decisioni'), tr));
+
+    const controlli = [
+      `So perché ho scelto la strategia ${state.scelta?.id ?? ''}`,
+      aperti.length ? `So che restano ${aperti.length} ${aperti.length === 1 ? 'punto aperto' : 'punti aperti'}${alti ? ` (${alti} da sistemare prima di stampare)` : ''}` : 'Ho guardato i punti dell\'Analisi',
+      'Ho letto le stime e le loro fonti',
+    ];
+    const box = el('section', 'pane');
+    box.append(el('p', 'pane-title', 'Controlli'));
+    const blocco = el('div', 'box warn');
+    const sync = () => {
+      const mancano = controlli.filter((_, i) => !state.gate[i]);
+      blocco.hidden = !mancano.length;
+      blocco.replaceChildren(el('p', 'box-title', 'Esportazione bloccata'), el('p', 'small', `Manca: ${mancano.map((m) => m.toLowerCase()).join('; ')}. Le spunte le metti tu: CoForma non le mette al posto tuo.`));
+      $$('[data-esporta]', body).forEach((b) => { b.disabled = Boolean(mancano.length); });
+    };
+    controlli.forEach((t, i) => {
+      const lab = el('label', 'check');
+      const c = el('input');
+      c.type = 'checkbox';
+      c.checked = state.gate[i];
+      c.addEventListener('change', () => { state.gate[i] = c.checked; annota(`Checklist esportazione: ${c.checked ? 'spunta' : 'toglie la spunta a'} «${String(controlli[i]).slice(0, 80)}»`); sync(); });
+      lab.append(c, el('span', null, t));
+      box.append(lab);
+    });
+    body.append(box, blocco);
+
+    const report = bottone('Salva report', 'btn ghost', () => salvaReport());
+    report.dataset.esporta = '1';
+    const stl = bottone('Esporta STL', 'btn primary', () => esportaSTL());
+    stl.dataset.esporta = '1';
+    body.append(h('div', 'sheet-azioni', report, stl));
+    body.append(el('p', 'micro', 'Lo STL viene dalla geometria che CoForma ha letto da Onshape (la stessa della mappa). Per la massima precisione puoi esportare anche da Onshape: tasto destro sulla parte → Export.'));
+    const fatto = h('section', 'box ok', el('p', 'box-title', 'Pronto per lo slicer'), el('p', 'small', 'Hai esportato il pezzo. Le decisioni sono nel report e nella cronologia.'));
+    fatto.id = 'export-fatto';
+    fatto.hidden = !state.esportato;
+    body.append(fatto);
+    sync();
+  },
+
+  ar() {
+    const body = sheetShell({ eyebrow: 'Analisi', title: 'Visualizza in AR/XR' });
+    const dati = datiPezzo();
+    body.append(el('p', null, 'CoForma prepara un file GLB del pezzo a grandezza vera (in metri, appoggiato sul piano), da aprire con un visore o un telefono in realtà aumentata.'));
+    const b = bottone('Scarica il GLB', 'btn primary', () => {
+      const r = Esporta.glb(dati);
+      scarica(r.buffer, `${nomeFile()}.glb`, 'model/gltf-binary');
+      addHistory('Modello scaricato in GLB per AR/XR');
+    });
+    b.disabled = !dati;
+    body.append(b);
+    if (!dati) body.append(el('p', 'micro', 'Serve un pezzo letto (o l\'esempio): ora non c\'è geometria.'));
+    const ul = el('ul', 'lista');
+    [
+      'Android: apri il file con un visualizzatore 3D che supporta la realtà aumentata.',
+      'iPhone e iPad: Quick Look vuole il formato USDZ; convertilo prima, per esempio con Reality Converter di Apple sul Mac.',
+      'Visori XR: apri il file dal browser o dall\'app di file del visore.',
+    ].forEach((t) => ul.append(el('li', 'small', t)));
+    body.append(h('section', 'sheet-sez', el('h3', null, 'Come aprirlo'), ul));
+    body.append(h('section', 'box neutral', el('p', 'box-title', 'Senza visore'), el('p', 'small', 'Usa «Scala 1:1» nell\'Analisi: il pezzo compare sullo schermo a grandezza vera, dopo una calibrazione con una carta di credito.')));
+  },
+
+  calibra() {
+    const body = sheetShell({ eyebrow: 'Scala 1:1', title: 'Calibra lo schermo' });
+    body.append(el('p', null, 'Appoggia una carta di credito (o una tessera) sullo schermo e muovi il cursore finché il rettangolo ha la sua stessa larghezza: 85,6 mm.'));
+    const px = memoria.pxMm || 96 / 25.4;
+    const carta = el('div', 'carta');
+    carta.style.width = `${px * 85.6}px`;
+    const r = el('input');
+    Object.assign(r, { type: 'range', min: 2, max: 8, step: 0.01, value: px });
+    r.setAttribute('aria-label', 'Larghezza del rettangolo');
+    r.addEventListener('input', () => { carta.style.width = `${Number(r.value) * 85.6}px`; });
+    body.append(h('section', 'pane calibra', carta, r));
+    body.append(h('div', 'sheet-azioni', bottone('Annulla', 'btn ghost', closeSheet), bottone('Salva e mostra 1:1', 'btn primary', () => {
+      memoria.pxMm = Number(r.value);
+      salvaMemoria();
+      state.scala = true;
+      $('#scala11').setAttribute('aria-pressed', 'true');
+      $('#mappa').classList.add('is-scala');
+      closeSheet();
+      aggiornaMappa();
+    })));
+    if (memoria.pxMm) body.append(bottone('Ricalibra da zero', 'link', () => { delete memoria.pxMm; salvaMemoria(); openSheet('calibra', lastOpener); }));
+  },
+};
+
+function openSheet(name, opener, opts = {}) {
+  if (!SHEETS[name]) return;
+  lastOpener = opener;
+  SHEETS[name](opts);
+  $('#sheet').hidden = false;
+  $('#sheet-backdrop').hidden = false;
+  $('#sheet-close').focus();
+}
+
+$('#sheet-close').addEventListener('click', closeSheet);
+$('#sheet-backdrop').addEventListener('click', closeSheet);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+
+/* —— Esportazione: report HTML e STL —— */
+const nomeFile = () => (infoPezzo().nome || 'pezzo').replace(/[^\w\-. ]+/g, '').trim().replace(/\s+/g, '-') || 'pezzo';
+
+function scarica(dati, nome, tipo) {
+  const url = URL.createObjectURL(new Blob([dati], { type: tipo }));
+  const a = el('a');
+  a.href = url;
+  a.download = nome;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function salvaReport() {
+  const info = infoPezzo();
+  const aperti = puntiAperti();
+  const righe = (arr) => arr.map((x) => `<li>${esc(x)}</li>`).join('');
+  const html = `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>CoForma · ${esc(info.nome)}</title>
+<style>body{font:14px/1.5 system-ui,sans-serif;max-width:720px;margin:32px auto;padding:0 16px;color:#2b2f36}h1{color:#0b1b33}h2{color:#066370;font-size:16px;margin-top:24px}small{color:#5f6b7c}</style></head><body>
+<h1>CoForma · ${esc(info.nome)}</h1>
+<p><small>Report del ${esc(new Date().toLocaleString('it-IT'))}${info.esempio ? ' · pezzo d\'esempio' : ''}</small></p>
+<h2>Vincoli</h2><ul>${righe([`Uso: ${USI[state.uso]}`, ...PRIORITA.map((p) => `${p.nome}: ${state.priorita[p.k]}/100`)])}</ul>
+<h2>Strategia</h2><p>${esc(state.scelta ? `${state.scelta.id} · ${state.scelta.nome}` : '—')}. Profilo: ${esc(profiloNome(state.profilo))}.</p>
+<ul>${righe((state.scelta?.fatte || []).map((f) => `${f.nome}: ${f.ok ? f.verifica || 'applicata' : f.motivo}`))}</ul>
+<h2>Punti aperti (${aperti.length})</h2><ul>${righe(aperti.map((a) => `${a.numero}. ${a.title} — ${SEV[a.sev].nome}${a.dove ? ` (${a.dove})` : ''}`))}</ul>
+<h2>Risolti e ignorati</h2><ul>${righe([...[...state.risolti.values()].map((r) => `${r.numero ?? ''} ${r.w?.title || ''}: risolto ${daChi(r.da)}${r.prima && r.dopo ? ` (${r.prima} → ${r.dopo})` : ''}`), ...[...state.ignorati.values()].map((r) => `${r.numero} ${r.w?.title}: ignorato (${r.motivo})`)])}</ul>
+<h2>Cronologia delle decisioni</h2><ul>${righe(state.history.slice().reverse().map((x) => `${ora(x.time)} · ${x.text}`))}</ul>
+<p><small>Le misure sono stime sulla forma del pezzo, non simulazioni. Tempo, peso e costo valgono ±25%.</small></p>
+</body></html>`;
+  scarica(html, `CoForma-report-${nomeFile()}.html`, 'text/html');
+  addHistory('Report delle decisioni salvato', 'tu');
+}
+
+async function esportaSTL() {
+  const dati = datiPezzo();
+  let buffer = null;
+  if (dati) buffer = Esporta.stl(dati, infoPezzo().nome).buffer;
+  else {
+    try { buffer = await (await fetch('modello/ingranaggio-z24.stl')).arrayBuffer(); } catch { buffer = null; }
+  }
+  if (!buffer) { toast('Non ho una geometria da esportare: esporta da Onshape con tasto destro sulla parte → Export'); return; }
+  scarica(buffer, `${nomeFile()}.stl`, 'model/stl');
+  state.esportato = true;
+  addHistory(`STL esportato · ${profiloNome(state.profilo)}`, 'tu');
+  const f = $('#export-fatto');
+  if (f) f.hidden = false;
+  toast('STL esportato', { bubble: true });
+}
+
+/* —— Chat: modalità Demo guidata / AI libera —— */
+const aiMode = () => (window.CoFormaAI?.mode === 'ai' ? 'ai' : 'demo');
+const chatEyebrow = () => (aiMode() === 'ai'
+  ? `AI libera · ${window.CoFormaAI?.provider?.nome || 'AI'} · ogni risposta cita le fonti`
+  : 'Demo guidata · risposte preparate con fonti');
+
+function syncChatHead() {
+  $('#chat-modo').textContent = chatEyebrow();
+}
+
+function modeSwitch({ inSettings = false } = {}) {
+  const wrap = document.createElement('div');
+  wrap.className = 'mode-switch';
+  wrap.innerHTML = `
+    <div class="seg" role="group" aria-label="Modalità della Chat">
+      <button type="button" data-mode="demo">Demo guidata</button>
+      <button type="button" data-mode="ai">AI libera</button>
+    </div>
+    ${inSettings ? '' : '<button type="button" class="btn ghost small" data-sheet="ai" title="Impostazioni AI">Impostazioni</button>'}`;
+  const sync = () => $$('[data-mode]', wrap).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === aiMode())));
+  window.CoFormaAI?.ready.then(sync);
+  sync();
+  $$('[data-mode]', wrap).forEach((b) => b.addEventListener('click', async () => {
+    const AI = window.CoFormaAI;
+    if (b.dataset.mode === 'ai' && (!AI || !AI.hasKey)) {
+      if (!inSettings) openSheet('ai', b);
+      else $('#key-msg').textContent = AI ? 'Per l\'AI libera serve prima una chiave valida.' : 'Modalità AI non disponibile.';
+      return;
+    }
+    await AI?.setMode(b.dataset.mode);
+    sync();
+    syncChatHead();
+    $$('#chat-switch [data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.mode === aiMode())));
+  }));
+  return wrap;
+}
+
+/* —— Fonti delle risposte dell'AI ——
+   L'AI chiude ogni risposta con una sezione «Fonti:», una riga per link. Il pannello
+   la toglie dal testo e la mostra come link cliccabili. Un link è «verificato» se
+   l'API lo ha restituito come citazione o come risultato della ricerca web; se l'AI
+   lo ha scritto senza averlo trovato nella ricerca, il pannello lo dice. */
+const URL_HTTPS = /https:\/\/[^\s<>"'«»()[\]{}]+/g;
+const pulisciUrl = (u) => u.replace(/[.,;:!?…]+$/, '');
+const chiaveUrl = (u) => { try { const x = new URL(u); return `${x.hostname.replace(/^www\./, '')}${x.pathname.replace(/\/$/, '')}`; } catch { return u; } };
+
+function separaFonti(testo) {
+  const righe = String(testo || '').split('\n');
+  const inizio = righe.findIndex((r) => /^\s*fonti\s*:?\s*$/i.test(r) || /^\s*fonti\s*:\s*\S/i.test(r));
+  const coda = inizio >= 0 ? righe.slice(inizio) : [];
+  const corpo = (inizio >= 0 ? righe.slice(0, inizio) : righe).join('\n').trim();
+  const link = [];
+  const aggiungi = (riga) => {
+    for (const m of riga.matchAll(URL_HTTPS)) {
+      const url = pulisciUrl(m[0]);
+      const titolo = riga.slice(0, m.index).replace(/^\s*fonti\s*:/i, '').replace(/^[\s\-–—•*\d.)]+/, '').replace(/[\s\-–—:(]+$/, '').trim();
+      link.push({ url, title: titolo || null });
+    }
+  };
+  coda.forEach(aggiungi);
+  corpo.split('\n').forEach(aggiungi); // anche i link scritti nel testo
+  const interne = coda.slice(1).map((r) => r.replace(/^[\s\-–—•*\d.)]+/, '').trim())
+    .filter((r) => r && !/https:\/\//.test(r) && /pannello coforma|modello onshape/i.test(r));
+  return { corpo, link, interne };
+}
+
+// Citazioni dell'API (verificate) + link scritti dall'AI, segnando quelli non trovati nella ricerca
+function unisciFonti({ fonti = [], cercate = [] }, link = []) {
+  const trovate = new Map([...cercate, ...fonti].map((f) => [chiaveUrl(f.url), f]));
+  const out = new Map();
+  fonti.forEach((f) => out.set(chiaveUrl(f.url), { ...f, verificata: true }));
+  link.forEach((l) => {
+    const k = chiaveUrl(l.url);
+    if (out.has(k)) return;
+    const t = trovate.get(k);
+    out.set(k, { url: l.url, title: l.title || t?.title || l.url, verificata: Boolean(t) });
+  });
+  return [...out.values()];
+}
+
+function fontiWeb(fonti, interne = []) {
+  const box = document.createElement('section');
+  box.className = 'msg-sources';
+  box.setAttribute('aria-label', 'Fonti della risposta');
+  const titolo = document.createElement('p');
+  titolo.className = 'sources-title';
+  titolo.textContent = 'Fonti';
+  box.append(titolo);
+  const valide = fonti.filter((f) => /^https:\/\//.test(f.url));
+  valide.forEach((f) => {
+    const row = document.createElement('div');
+    row.className = `source-row${f.verificata ? '' : ' is-unverified'}`;
+    const nome = document.createElement('strong');
+    nome.textContent = f.title;
+    const a = link(f.url, `${new URL(f.url).hostname.replace(/^www\./, '')} ↗`);
+    row.append(nome, a);
+    if (!f.verificata) {
+      const nota = document.createElement('span');
+      nota.className = 'source-flag';
+      nota.textContent = 'Link scritto dall\'AI, non trovato nella ricerca: controllalo prima di fidarti.';
+      row.append(nota);
+    }
+    box.append(row);
+  });
+  interne.forEach((t) => {
+    const row = document.createElement('div');
+    row.className = 'source-row';
+    const nome = document.createElement('strong');
+    nome.textContent = t;
+    row.append(nome, Object.assign(document.createElement('span'), { className: 'micro', textContent: 'dato interno, senza link' }));
+    box.append(row);
+  });
+  if (!valide.length && !interne.length) {
+    const w = document.createElement('p');
+    w.className = 'sources-warning';
+    w.textContent = 'L\'AI non ha indicato fonti per questa risposta: trattala come non verificata.';
+    box.append(w);
+  }
+  return box;
+}
+
+// Contesto per le risposte preparate della demo guidata
+function contestoChat(strategy) {
+  return {
+    strategy,
+    pezzo: infoPezzo().nome,
+    avvisi: puntiAperti(),
+    scelta: state.scelta ? `${state.scelta.id} · ${state.scelta.nome}` : null,
+  };
+}
+
+function createChat({ kind, strategy = null }) {
+  const el = $('#chat-template').content.firstElementChild.cloneNode(true);
+  const thread = $('.chat-thread', el);
+  const form = $('.chat-compose', el);
+  const input = $('textarea', el);
+  const send = $('button[type="submit"]', el);
+  const id = `chat-${kind}-${Math.random().toString(36).slice(2, 7)}`;
+  input.id = id;
+  $('label', el).htmlFor = id;
+  input.placeholder = strategy ? 'Chiedi su questa strategia…' : 'Chiedi sul pezzo, sui punti, sui materiali…';
+
+  function appendUser(text) {
+    const wrap = document.createElement('div');
+    wrap.className = 'msg msg-user';
+    wrap.innerHTML = '<div class="msg-bubble"></div><p class="msg-meta">Tu</p>';
+    $('.msg-bubble', wrap).textContent = text;
+    thread.append(wrap);
+    thread.scrollTop = thread.scrollHeight;
+  }
+
+  function sourcesBox(sources, warning = null) {
+    const box = document.createElement('section');
+    box.className = 'msg-sources';
+    box.setAttribute('aria-label', 'Fonti della risposta');
+    box.innerHTML = '<p class="sources-title">Fonti</p>';
+    if (warning) {
+      const w = document.createElement('p');
+      w.className = 'sources-warning';
+      w.textContent = warning;
+      box.append(w);
+    }
+    sources.forEach((src) => {
+      const row = document.createElement('div');
+      row.className = 'source-row';
+      row.innerHTML = '<strong></strong><span></span><p class="rel"></p>';
+      $('strong', row).textContent = src.title;
+      $('span', row).textContent = src.detail;
+      $('.rel', row).textContent = `Affidabilità ${src.reliability}`;
+      if (src.url) {
+        row.append(link(src.url, `${src.link} ↗`));
+      } else {
+        const nota = document.createElement('span');
+        nota.className = 'source-link';
+        nota.textContent = 'Dato interno, senza link';
+        row.append(nota);
+      }
+      box.append(row);
+    });
+    return box;
+  }
+
+  function appendBot({ text, sources }) {
+    const wrap = document.createElement('div');
+    wrap.className = 'msg msg-bot';
+    const bubble = document.createElement('div');
+    bubble.className = 'msg-bubble';
+    bubble.textContent = text;
+    const meta = document.createElement('p');
+    meta.className = 'msg-meta';
+    meta.textContent = 'Assistente CoForma · demo guidata';
+    wrap.append(bubble, sourcesBox(sources), meta);
+    thread.append(wrap);
+    thread.scrollTop = thread.scrollHeight;
+  }
+
+  const scrollDown = () => { thread.scrollTop = thread.scrollHeight; };
+
+  function showTyping() {
+    const typing = document.createElement('div');
+    typing.className = 'msg msg-bot';
+    typing.innerHTML = '<div class="msg-typing" aria-label="L\'assistente sta scrivendo"><i></i><i></i><i></i></div>';
+    thread.append(typing);
+    scrollDown();
+    return typing;
+  }
+
+  function appendNotice(text, action) {
+    const wrap = document.createElement('div');
+    wrap.className = 'msg msg-bot msg-notice';
+    const p = document.createElement('div');
+    p.className = 'msg-bubble';
+    p.textContent = text;
+    wrap.append(p);
+    if (action) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn ghost small';
+      b.textContent = action.label;
+      b.addEventListener('click', () => action.run(b));
+      wrap.append(b);
+    }
+    thread.append(wrap);
+    scrollDown();
+  }
+
+  // Cronologia della conversazione con l'AI (solo i turni in modalità AI)
+  const apiHistory = [];
+
+  async function askAI(q) {
+    const nome = window.CoFormaAI.provider?.nome || 'AI';
+    const typing = showTyping();
+    let text = '';
+    let needBreak = false;
+    let msg = null;
+    const ensureMsg = () => {
+      if (msg) return msg;
+      typing.remove();
+      const wrap = document.createElement('div');
+      wrap.className = 'msg msg-bot';
+      wrap.innerHTML = '<div class="msg-bubble" hidden></div><ul class="msg-actions" hidden></ul><p class="msg-meta"></p>';
+      $('.msg-meta', wrap).textContent = `Assistente CoForma · AI (${nome})`;
+      thread.append(wrap);
+      msg = { wrap, bubble: $('.msg-bubble', wrap), actions: $('.msg-actions', wrap) };
+      return msg;
+    };
+
+    const result = await window.CoFormaAI.runTurn({
+      history: apiHistory,
+      userContent: [
+        { type: 'text', text: `<stato_pannello>\n${JSON.stringify(Assistente.snapshot({ strategy }))}\n</stato_pannello>` },
+        { type: 'text', text: q },
+      ],
+      system: Assistente.SYSTEM,
+      tools: Assistente.TOOLS,
+      runTool: (name, toolInput) => Assistente.runTool(name, toolInput),
+      onText: (delta) => {
+        const m = ensureMsg();
+        if (needBreak && text.trim()) text += '\n\n';
+        needBreak = false;
+        text += delta;
+        const visible = Assistente.visibleText(text);
+        m.bubble.hidden = !visible;
+        m.bubble.textContent = visible;
+        scrollDown();
+      },
+      onToolUse: (name, toolInput, outcome) => {
+        const m = ensureMsg();
+        needBreak = true;
+        m.actions.hidden = false;
+        const li = document.createElement('li');
+        if (outcome.offer) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'btn ghost small';
+          b.textContent = `${outcome.offer.label} →`;
+          b.addEventListener('click', () => {
+            if (!outcome.offer.fase) { openSheet(outcome.offer.sheet, b, outcome.offer.opts); return; }
+            vaiTab(outcome.offer.fase);
+            if (outcome.offer.warning && avvisi.some((a) => a.id === outcome.offer.warning)) apriPunto(outcome.offer.warning);
+          });
+          li.className = 'is-offer';
+          li.append(b);
+        } else {
+          li.className = outcome.ok ? 'is-ok' : 'is-error';
+          li.textContent = outcome.ok ? (outcome.label || outcome.text) : `Comando non eseguito: ${outcome.text}`;
+        }
+        m.actions.append(li);
+        scrollDown();
+      },
+    });
+
+    if (result.error || result.refusal) {
+      if (!msg) typing.remove();
+      appendNotice(result.refusal
+        ? 'L\'assistente non può rispondere a questa richiesta. Prova a riformularla sul pezzo o sulla stampa.'
+        : result.error, result.error && !window.CoFormaAI.hasKey ? { label: 'Impostazioni AI', run: (b) => openSheet('ai', b) } : null);
+      return;
+    }
+
+    const m = ensureMsg();
+    if (!Assistente.visibleText(text) && m.actions.hidden) {
+      m.bubble.hidden = false;
+      m.bubble.textContent = 'Fatto.';
+    }
+    const parti = separaFonti(Assistente.visibleText(text));
+    if (parti.corpo) m.bubble.textContent = parti.corpo;
+    m.wrap.insertBefore(fontiWeb(unisciFonti(result, parti.link), parti.interne), $('.msg-meta', m.wrap));
+    if (result.truncated) appendNotice('La risposta è stata troncata perché troppo lunga.');
+    scrollDown();
+  }
+
+  async function askDemo(q) {
+    const typing = showTyping();
+    await new Promise((r) => setTimeout(r, 550 + Math.random() * 450));
+    typing.remove();
+    appendBot(inventReply(q, contestoChat(strategy)));
+  }
+
+  let busy = false;
+  // question: il testo che si vede nella chat. perAI: il testo mandato davvero all'AI
+  // (per «Approfondisci» è il riassunto completo del punto). forzaAI: passa in AI libera
+  // se c'è una chiave. nota: riga sotto la domanda, per dire cosa è stato mandato.
+  async function ask(question, { perAI = null, forzaAI = false, nota = null } = {}) {
+    const q = question.trim();
+    if (!q) return;
+    while (busy) await new Promise((r) => setTimeout(r, 200));
+    busy = true;
+    appendUser(q);
+    if (nota) {
+      const n = document.createElement('p');
+      n.className = 'msg-meta msg-nota';
+      n.textContent = nota;
+      thread.append(n);
+    }
+    if (!perAI) input.value = '';
+    send.disabled = true;
+    try {
+      const AI = window.CoFormaAI;
+      await AI?.ready;
+      if (forzaAI && AI?.hasKey && aiMode() !== 'ai') {
+        await AI.setMode('ai');
+        syncChatHead();
+        $$('#chat-switch [data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.mode === aiMode())));
+      }
+      if (forzaAI && !AI?.hasKey) appendNotice('Per approfondire serve la chiave di un\'AI: Claude (Anthropic), ChatGPT (OpenAI) o Gemini (Google). Il riassunto del punto è pronto: appena salvi la chiave, ripremi «Approfondisci».', { label: 'Imposta la chiave', run: (b) => openSheet('ai', b) });
+      else if (aiMode() !== 'ai') await askDemo(q);
+      else if (!AI.hasKey) appendNotice('Per l\'AI libera serve la chiave API di un\'AI: Claude, ChatGPT o Gemini.', { label: 'Imposta la chiave', run: (b) => openSheet('ai', b) });
+      else { annota(`Scrive in Chat: «${q.slice(0, 160)}»`); await askAI(perAI || q); }
+    } finally {
+      busy = false;
+      send.disabled = false;
+      input.focus();
+    }
+  }
+
+  const sugg = $('.chat-suggestions', el);
+  const domande = [...CHAT_SUGGESTIONS[kind]];
+  if (strategy) {
+    Object.keys(STRATEGIE).filter((k) => k !== strategy.id).forEach((k) => domande.push([`Perché non la ${k}?`, `Perché non la ${k}?`]));
+  }
+  domande.forEach(([label, q]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'suggest';
+    b.textContent = label;
+    b.addEventListener('click', () => ask(q));
+    sugg.append(b);
+  });
+
+  form.addEventListener('submit', (e) => { e.preventDefault(); ask(input.value); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+  });
+
+  appendBot(strategy
+    ? { text: `Stiamo guardando la ${strategy.id} · ${strategy.nome} (segue il tuo ordine al ${strategy.fit}%). Chiedimi pro, contro, peso o perché non un'altra.`, sources: pickSources('strategie') }
+    : { text: 'Ciao, sono l\'assistente di CoForma. Posso aiutarti su strategie, punti dell\'Analisi, comandi di Onshape, materiali e fonti. Ogni risposta dice da dove viene.', sources: pickSources('misure', 'general') });
+
+  return { el, focus: () => setTimeout(() => input.focus(), 0), chiedi: (testo, opts) => ask(testo, opts) };
+}
+
+// La chat generale resta la stessa per tutta la sessione
+const generalChat = createChat({ kind: 'general' });
+$('#chat-host').append(generalChat.el);
+$('#chat-switch').append(modeSwitch());
+syncChatHead();
+
+/* —— Nascondi / mostra —— */
+$('#collapse').addEventListener('click', (e) => {
+  const app = $('.app');
+  const collapsed = app.classList.toggle('is-collapsed');
+  e.currentTarget.textContent = collapsed ? 'Mostra' : 'Nascondi';
+  e.currentTarget.setAttribute('aria-expanded', String(!collapsed));
+  // Estensione: il riquadro sopra Onshape si accorcia fino alla sola barra
+  const height = Math.ceil($('.topbar').getBoundingClientRect().bottom);
+  Onshape.toHost('collapse', { collapsed, height });
+});
+
+/* —— Barra di stato —— */
+function renderStato() {
+  const m = Onshape.api.modello;
+  const dot = $('#link-status .dot');
+  let testo;
+  let tono;
+  if (apiLoading) { testo = 'Lettura del modello…'; tono = 'warn'; }
+  else if (pezzoReale() && !Onshape.api.errore) {
+    const min = Math.floor((Date.now() - new Date(m.letto)) / 60000);
+    testo = `Modello sincronizzato · ${min < 1 ? 'adesso' : `${min} min fa`}`;
+    tono = 'ok';
+  } else if (Onshape.ctx.documentId && Onshape.api.errore) { testo = 'Modello non letto'; tono = 'off'; }
+  else { testo = Onshape.ctx.documentId ? 'In attesa del modello' : 'Anteprima · esempio'; tono = ''; }
+  $('#link-label').textContent = testo;
+  dot.className = `dot ${tono}`;
+  $('#link-status').title = Onshape.api.errore || 'Collegamento Onshape';
+}
+setInterval(renderStato, 30000);
+
+/* —— Modello letto con le API REST (server.js) —— */
+// attribuisci: i punti aperti che spariscono dopo la rilettura vanno tra i risolti
+// Una lettura alla volta: chi chiede di ricontrollare durante una lettura aspetta la fine
+// e poi ricontrolla davvero (non riceve il risultato di una lettura partita prima).
+let letturaInCorso = null;
+async function loadModel(opts = {}) {
+  while (letturaInCorso) {
+    if (opts.rileggi && !opts.silenzioso) toast('Finisco la lettura in corso, poi ricontrollo…');
+    await letturaInCorso.catch(() => {});
+  }
+  letturaInCorso = leggiModello(opts);
+  try { return await letturaInCorso; } finally { letturaInCorso = null; }
+}
+
+const oraSec = (d) => new Date(d).toLocaleTimeString('it-IT');
+function renderUltimoControllo() {
+  const p = $('#ultimo-controllo');
+  if (!p) return;
+  const m = Onshape.api.modello;
+  if (!Onshape.ctx.documentId) { p.textContent = 'Esempio: il controllo su Onshape si fa sul tuo pezzo.'; return; }
+  if (Onshape.api.errore) { p.textContent = `Ultimo controllo non riuscito: ${Onshape.api.errore}`; return; }
+  if (!m) { p.textContent = ''; return; }
+  const quando = m.controllato || m.letto;
+  p.textContent = `Ultimo controllo su Onshape alle ${oraSec(quando)}${m.invariato ? ' · nessuna modifica dall\'ultima lettura' : m.dalla_cache ? ' · copia della lettura precedente' : ' · pezzo riletto e rianalizzato'}`;
+}
+
+async function leggiModello({ rileggi = false, silenzioso = false, attribuisci = true } = {}) {
+  const primaAperti = pezzoReale() ? puntiAperti() : [];
+  apiLoading = true;
+  const ric = $('#ricontrolla-tutto');
+  if (ric) { ric.disabled = true; ric.textContent = 'Controllo…'; }
+  renderStato();
+  renderPezzo();
+  const pane = $('#api-pane');
+  if (pane) renderApiPane(pane);
+  await Onshape.readAnalysis({ rileggi });
+  apiLoading = false;
+
+  // Un altro documento o Part Studio: si riparte dai vincoli
+  const key = [Onshape.ctx.documentId, Onshape.ctx.workspaceId, Onshape.ctx.elementId].join('/');
+  if (pezzoReale() && state.pezzoKey !== key) {
+    const primo = state.pezzoKey === null;
+    state.pezzoKey = key;
+    caricaDiario();
+    annota(`Apre CoForma sul pezzo «${Onshape.api.modello?.documento || 'documento'} · ${Onshape.api.modello?.elemento || 'Part Studio'}»`, 'CoForma');
+    if (!primo || state.scelta) ripartiDaiVincoli();
+    else state.numeri.clear();
+  }
+  ricalcola();
+  if (attribuisci && pezzoReale() && !Onshape.api.errore && state.scelta) {
+    let n = 0;
+    primaAperti.forEach((a) => {
+      if (state.risolti.has(a.id) || ancoraPresente(a)) return;
+      state.risolti.set(a.id, { numero: a.numero, w: a, da: 'te', prima: a.misura?.prima, dopo: misuraDopo(a), quando: new Date() });
+      addHistory(`Punto ${a.numero} non c'è più dopo la rilettura · ${a.title}`, 'coforma');
+      n += 1;
+    });
+    if (n) { renderBadge(); renderAnalisi(); }
+  }
+  if (state.generate && !state.applicando) strategie = calcolaStrategie();
+  renderVincoli();
+  const m = Onshape.api.modello;
+  if (ric) { ric.textContent = 'Ricontrolla'; ric.disabled = !Onshape.ctx.documentId; }
+  renderUltimoControllo();
+  if (rileggi) {
+    const n = puntiAperti().length;
+    const esito = Onshape.api.errore ? `non riuscito (${Onshape.api.errore})`
+      : m?.invariato ? 'in Onshape il pezzo non è cambiato dall\'ultima lettura'
+        : `pezzo riletto e rianalizzato · ${n} ${n === 1 ? 'punto aperto' : 'punti aperti'}`;
+    annota(`Ricontrollo su Onshape: ${esito}`, 'CoForma (esito)');
+    if (!silenzioso) toast(Onshape.api.errore ? 'Controllo non riuscito: rileggi il motivo sotto «Ricontrolla»' : `Ricontrollato alle ${oraSec(m?.controllato || Date.now())}: ${esito}`, { durata: 4500 });
+  }
+  const open = $('#api-pane');
+  if (open) renderApiPane(open);
+}
+
+function ripartiDaiVincoli() {
+  Object.assign(state, { generate: false, modificaVincoli: false, scelta: null, profilo: null, prova: null, attivo: null, guida: null, esportato: false, gate: [false, false, false] });
+  state.risolti.clear();
+  state.ignorati.clear();
+  state.numeri.clear();
+  vaiTab('vincoli');
+}
+
+function renderApiPane(pane) {
+  const { modello: m, errore, chiamate } = Onshape.api;
+  pane.replaceChildren();
+  const head = el('div', 'pane-head');
+  head.append(el('p', 'pane-title', 'Modello · API REST'));
+  head.append(apiLoading ? el('span', 'chip', 'Lettura…')
+    : errore ? el('span', 'chip high', 'Non letto')
+      : m ? el('span', 'chip ok', m.dalla_cache ? 'Letto (copia)' : 'Letto ora') : el('span', 'chip', 'Non letto'));
+  pane.append(head);
+  if (errore) pane.append(el('p', 'help api-error', errore));
+  if (m && !errore) {
+    pane.append(el('p', 'micro', `${m.documento ?? 'Documento'} · ${m.elemento ?? 'Part Studio'} · letto alle ${new Date(m.letto).toLocaleTimeString('it-IT')}`));
+    const parts = el('ul', 'api-list');
+    if (!m.parti.length) parts.append(el('li', 'micro', 'Nessuna parte nel Part Studio.'));
+    m.parti.forEach((p) => {
+      const bits = [p.volume_mm3 != null ? `${num(p.volume_mm3 / 1000, 2)} cm³` : null, p.massa_g != null ? `${num(p.massa_g)} g` : null, p.materiale];
+      parts.append(h('li', null, el('span', null, p.nome), el('strong', null, bits.filter(Boolean).join(' · ') || '—')));
+    });
+    pane.append(el('p', 'pane-sub', `Parti (${m.parti.length})`), parts);
+    const feats = el('ul', 'api-list');
+    m.feature.forEach((f) => {
+      const tone = f.stato === 'ERROR' ? 'high' : f.stato === 'WARNING' ? 'mid' : '';
+      feats.append(h('li', f.soppressa ? 'is-muted' : '', el('span', null, f.nome), el('span', `chip ${tone}`, f.soppressa ? `${f.tipo} · soppressa` : f.stato === 'OK' ? f.tipo : `${f.tipo} · ${f.stato}`)));
+    });
+    if (m.feature.length) pane.append(el('p', 'pane-sub', `Feature (${m.feature.length})`), feats);
+    Object.values(m.errori || {}).forEach((msg) => pane.append(el('p', 'micro api-error', msg)));
+  }
+  const foot = el('div', 'api-foot');
+  foot.append(el('span', 'micro', `Chiamate API da quando il server è acceso: ${chiamate}`));
+  const btn = bottone('Rileggi dal modello', 'btn ghost small', () => loadModel({ rileggi: true }));
+  btn.disabled = apiLoading || !Onshape.ctx.documentId;
+  foot.append(btn);
+  pane.append(foot);
+}
+
+// Estensione: gli ID del documento arrivano dopo, con il messaggio «context»
+Onshape.onMessage(({ direction, data }) => {
+  if (direction === 'in' && data?.coforma === 'context') loadModel();
+});
+
+/* —— «Approfondisci»: la Chat riceve un riassunto del punto e la conversazione continua lì —— */
+// Il nome dell'AI dipende dalla chiave salvata (Claude, ChatGPT, Gemini); senza chiave «l'AI»
+const nomeAI = () => window.CoFormaAI?.provider?.nome || 'l\'AI';
+
+function riassuntoPunto(w, domanda = '') {
+  const fonti = pickSources(...(w.fonti || [])).filter((f) => /^https:\/\//.test(f.url || '')).map((f) => `${f.title} — ${f.url}`);
+  return [
+    `Voglio capire meglio il punto ${w.numero ?? ''} dell'Analisi di CoForma: «${w.title}».`,
+    'Riassunto del problema preparato da CoForma:',
+    w.dove ? `- Dove: ${w.dove}` : null,
+    `- Gravità: ${SEV[w.sev].titolo}`,
+    `- Cosa non va: ${w.cosa}`,
+    `- Perché può far fallire il pezzo: ${w.perche}`,
+    w.sintesi ? `- Cosa fare in breve: ${w.sintesi}` : null,
+    w.passi?.length ? `- Come sistemarlo in Onshape: ${w.passi.map((p, i) => `${i + 1}) ${p.t}`).join(' ')}` : null,
+    w.verifica ? `- Come capire se è a posto: ${w.verifica}` : null,
+    w.problema?.dati ? `- Misure di CoForma: ${JSON.stringify(w.problema.dati)}` : null,
+    `- Profilo di stampa: ${profiloNome(state.profilo)}${w.ctx?.orientamento ? `; orientamento ${w.ctx.orientamento}` : ''}`,
+    fonti.length ? `- Fonti già usate da CoForma: ${fonti.join('; ')}` : null,
+    '',
+    domanda
+      ? `La mia domanda, che è la cosa che non ho capito: «${domanda}». Rispondi prima di tutto a questa, partendo dal riassunto, in modo semplice e concreto (anche con la fisica o la formula che c'è dietro, se serve). Non ripetere parola per parola il riassunto. Dopo continuo a farti domande.`
+      : 'Spiegamelo in modo più semplice e concreto: perché succede (anche con la fisica o la formula che c\'è dietro, se serve), un esempio, l\'errore più comune quando lo si sistema e come verificarlo. Non ripetere parola per parola il riassunto. Dopo continuo a farti domande.',
+  ].filter((r) => r != null).join('\n');
+}
+
+async function approfondisci(w, domanda = '') {
+  const q = String(domanda || '').trim().slice(0, 400);
+  annota(`Chiede all'AI di approfondire il punto ${w.numero ?? ''} · ${w.title}${q ? ` · domanda: «${q.slice(0, 160)}»` : ''}`);
+  vaiTab('chat');
+  await generalChat.chiedi(q ? `Punto ${w.numero ?? ''} · ${w.title}: ${q}` : `Approfondisci il punto ${w.numero ?? ''}: ${w.title}`, { perAI: riassuntoPunto(w, q), forzaAI: true, nota: 'Insieme alla domanda, CoForma ha mandato all\'AI il riassunto di questo punto (dove, cosa, perché, passi, misure e fonti).' });
+}
+
+window.addEventListener('coforma-ai-ready', () => { syncChatHead(); renderAnalisi(); });
+
+/* —— Avvio —— */
+caricaDiario();
+document.body.classList.toggle('is-linked', Onshape.linked);
+document.body.classList.toggle('is-hosted', Onshape.hosted);
+costruisciVincoli();
+ricalcola();
+renderVincoli();
+renderStato();
+Onshape.init();
+if (Onshape.ctx.documentId) loadModel();
+
+// L'ingranaggio d'esempio: serve in anteprima e finché il pezzo vero non è letto
+fetch('modello/ingranaggio-z24.json')
+  .then((r) => (r.ok ? r.json() : null))
+  .then((d) => {
+    if (!d?.geometria) return;
+    esempio = d;
+    if (pezzoReale()) return;
+    if (!state.scelta) state.numeri.clear();
+    ricalcola();
+    if (state.generate && !state.applicando) strategie = calcolaStrategie();
+    renderVincoli();
+  })
+  .catch(() => { /* senza file d'esempio restano i dati scritti in data.js */ });

@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' http://localhost:8000 https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>CoForma</title>
+  <link rel="icon" href="icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <span id="toast-text"></span>
+    <button type="button" class="toast-action" id="toast-action" hidden></button>
+  </div>
+
+  <div class="app">
+    <!-- Barra in alto -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="icon.png" alt="" width="22" height="22">
+        <span class="brand-name">CoForma</span>
+        <span class="brand-sep" aria-hidden="true">·</span>
+        <span class="brand-motto">Le decisioni restano tue</span>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="top-btn" data-sheet="aiuto">Aiuto</button>
+        <button type="button" class="top-btn" id="collapse" aria-expanded="true" aria-controls="workspace">Nascondi</button>
+      </div>
+    </header>
+
+    <!-- Pezzo aperto -->
+    <div class="pezzo-bar">
+      <div class="pezzo-nome">
+        <strong id="pezzo-nome">Ingranaggio Z24 (esempio)</strong>
+        <span id="pezzo-tipo"></span>
+      </div>
+      <span class="chip" id="pezzo-modo">Anteprima</span>
+    </div>
+
+    <!-- Schede -->
+    <nav class="tabs" role="tablist" aria-label="Sezioni di CoForma">
+      <button type="button" class="tab" role="tab" id="tabbtn-vincoli" aria-controls="tab-vincoli" aria-selected="true" data-tab="vincoli">Vincoli</button>
+      <button type="button" class="tab" role="tab" id="tabbtn-analisi" aria-controls="tab-analisi" aria-selected="false" data-tab="analisi">Analisi <span class="tab-badge" id="tab-badge" hidden></span></button>
+      <button type="button" class="tab" role="tab" id="tabbtn-confronto" aria-controls="tab-confronto" aria-selected="false" data-tab="confronto">Confronto</button>
+      <button type="button" class="tab" role="tab" id="tabbtn-chat" aria-controls="tab-chat" aria-selected="false" data-tab="chat">Chat</button>
+    </nav>
+
+    <main class="workspace" id="workspace">
+
+      <!-- Vincoli -->
+      <section class="tabpanel" id="tab-vincoli" role="tabpanel" aria-labelledby="tabbtn-vincoli">
+        <div id="vincoli-form">
+          <div class="box info">
+            <p class="box-title">Prima i vincoli</p>
+            <p>CoForma non propone nulla finché non dici cosa conta per te. Le strategie seguono l'ordine che dai qui.</p>
+          </div>
+
+          <section class="card">
+            <p class="overline">Pezzo letto dal modello</p>
+            <dl class="pezzo-dati" id="pezzo-dati"></dl>
+            <p class="small muted" id="pezzo-fonte"></p>
+          </section>
+
+          <section class="card">
+            <label class="field">
+              <span class="overline">Uso previsto</span>
+              <select id="uso"></select>
+            </label>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <p class="overline">Cosa conta di più</p>
+              <button type="button" class="link" id="pri-reset">Ripristina</button>
+            </div>
+            <div class="sliders" id="sliders"></div>
+            <div class="box neutral" id="ordine" aria-live="polite"></div>
+          </section>
+
+          <button type="button" class="btn primary wide" id="genera">Genera strategie</button>
+          <p class="small muted center" id="genera-help">Le strategie sono proposte: le applichi solo se le selezioni tu.</p>
+        </div>
+
+        <div id="vincoli-strategie" hidden>
+          <section class="riepilogo" id="riepilogo"></section>
+          <div id="applicata"></div>
+          <div class="section-head">
+            <h2 class="h2">Strategie per il tuo pezzo</h2>
+            <span class="small muted">3 proposte</span>
+          </div>
+          <div class="strategie" id="strategie" role="list"></div>
+          <p class="small muted">Ogni strategia è una proposta di CoForma calcolata sulle tue priorità: tempo e peso sono stime ±25%. Se la applichi, CoForma cambia solo le pareti indicate (con Move face) e lo segna nella Feature list; puoi annullare.</p>
+        </div>
+      </section>
+
+      <!-- Analisi -->
+      <section class="tabpanel" id="tab-analisi" role="tabpanel" aria-labelledby="tabbtn-analisi" hidden>
+        <div class="empty" id="analisi-vuota">
+          <p class="h2">Prima scegli una strategia</p>
+          <p>L'Analisi dipende dal profilo di stampa della strategia: con più perimetri cambiano le soglie delle pareti.</p>
+          <button type="button" class="btn primary" data-tab-go="vincoli">Vai ai Vincoli</button>
+        </div>
+        <div id="analisi-piena" hidden>
+          <div id="strategia-scelta"></div>
+          <div class="section-head">
+            <h2 class="h2" id="analisi-titolo">Analisi del pezzo</h2>
+            <button type="button" class="btn ghost small" id="ricontrolla-tutto">Ricontrolla</button>
+          </div>
+          <p class="micro muted" id="ultimo-controllo" aria-live="polite"></p>
+          <div class="conteggi" id="conteggi"></div>
+
+          <div class="mappa-box">
+            <div class="mappa" id="mappa" aria-label="Mappa del pezzo: i numeri sono i punti dell'Analisi"></div>
+            <div class="mappa-piede">
+              <span class="small muted" id="mappa-note"></span>
+              <div class="mappa-azioni">
+                <button type="button" class="btn ghost small" id="scala11" aria-pressed="false">Scala 1:1</button>
+                <button type="button" class="btn ghost small" data-sheet="ar">Visualizza in AR/XR</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="analisi-lista"></div>
+          <article id="analisi-dettaglio" hidden tabindex="-1" aria-live="polite"></article>
+        </div>
+      </section>
+
+      <!-- Confronto -->
+      <section class="tabpanel" id="tab-confronto" role="tabpanel" aria-labelledby="tabbtn-confronto" hidden>
+        <div class="empty" id="confronto-vuoto">
+          <p class="h2">Prima scegli una strategia</p>
+          <p>Il Confronto parte dalla strategia che hai applicato: provi un parametro alla volta e vedi cosa cambia.</p>
+          <button type="button" class="btn primary" data-tab-go="vincoli">Vai ai Vincoli</button>
+        </div>
+        <div id="confronto-pieno" hidden>
+          <section class="card">
+            <p class="overline">Decisioni fissate</p>
+            <div class="chips" id="fissate"></div>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <p class="overline">Prova un'alternativa</p>
+              <button type="button" class="link" id="prova-reset">Torna alla strategia</button>
+            </div>
+            <div class="nodi" id="nodi"></div>
+          </section>
+
+          <section class="card">
+            <table class="tabella" id="tabella">
+              <thead><tr><th scope="col"><span class="sr-only">Valore</span></th><th scope="col">Attuale</th><th scope="col">Prova</th></tr></thead>
+              <tbody></tbody>
+            </table>
+            <div class="box neutral" id="perche-cambia"></div>
+            <div class="row">
+              <button type="button" class="btn ghost small" data-sheet="fonti">Mostra fonti</button>
+              <span class="small muted">Stime ±25%: il tempo vero lo dà lo slicer.</span>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <p class="overline">Spessori del pezzo</p>
+              <button type="button" class="btn ghost small" data-sheet="ar">AR/XR</button>
+            </div>
+            <div class="mappa piccola" id="mappa-spessori" aria-label="Mappa degli spessori del pezzo"></div>
+            <ul class="legenda-spessori" id="legenda-spessori"></ul>
+          </section>
+
+          <div class="azioni-fondo">
+            <button type="button" class="btn ghost" id="usa-prova" disabled>Usa questa</button>
+            <button type="button" class="btn primary" id="procedi">Procedi con l'esportazione</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Chat -->
+      <section class="tabpanel tab-chat" id="tab-chat" role="tabpanel" aria-labelledby="tabbtn-chat" hidden>
+        <div class="chat-head">
+          <p class="small muted" id="chat-modo"></p>
+          <div id="chat-switch"></div>
+        </div>
+        <div id="chat-host"></div>
+      </section>
+    </main>
+
+    <!-- Barra di stato -->
+    <footer class="statusbar" aria-label="Stato">
+      <button type="button" class="status-btn" id="link-status" data-sheet="onshape">
+        <span class="dot" aria-hidden="true"></span><span id="link-label">Anteprima</span>
+      </button>
+      <button type="button" class="status-btn" id="decisioni" data-sheet="history">Decisioni (<span id="decisioni-n">0</span>)</button>
+    </footer>
+  </div>
+
+  <!-- Pop-up da destra: un solo contenitore, il contenuto cambia -->
+  <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+  <aside class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <header class="sheet-head">
+      <div>
+        <p class="overline" id="sheet-eyebrow"></p>
+        <h2 class="h2" id="sheet-title"></h2>
+      </div>
+      <div class="sheet-actions" id="sheet-actions"></div>
+      <button type="button" class="icon-btn" id="sheet-close" aria-label="Chiudi">✕</button>
+    </header>
+    <div class="sheet-body" id="sheet-body"></div>
+  </aside>
+
+  <!-- Modello per la chat: la usano la scheda Chat e il dettaglio di una strategia -->
+  <template id="chat-template">
+    <div class="chat">
+      <div class="chat-policy" role="note">
+        <strong>Fonti sempre visibili.</strong> Ogni risposta dice da dove viene; senza fonte è da verificare.
+      </div>
+      <div class="chat-thread" role="log" aria-live="polite" aria-relevant="additions"></div>
+      <div class="chat-suggestions" aria-label="Domande rapide"></div>
+      <form class="chat-compose">
+        <label class="sr-only">Messaggio all'assistente</label>
+        <textarea rows="2" required maxlength="500"></textarea>
+        <button type="submit" class="btn primary">Invia</button>
+      </form>
+    </div>
+  </template>
+
+  <script src="onshape.js"></script>
+  <script src="analisi.js"></script>
+  <script src="regole.js"></script>
+  <script src="data.js"></script>
+  <script src="esporta.js"></script>
+  <script src="app.js"></script>
+  <script src="assistente.js"></script>
+  <script type="module" src="ai.js"></script>
+</body>
+</html>
