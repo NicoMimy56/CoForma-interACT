@@ -124,9 +124,12 @@ const Onshape = (() => {
   });
 
   /* —— API REST, tramite server.js (le chiavi stanno lì, mai nel browser) —— */
-  // Dal server locale si usa la stessa origine; dall'estensione si chiama localhost
-  const API_BASE = location.protocol.startsWith('http') && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
-    ? '' : 'http://localhost:8000';
+  // Dal server (locale o online) si usa la stessa origine; dall'estensione si chiama localhost
+  const API_BASE = location.protocol.startsWith('http') ? '' : 'http://localhost:8000';
+  // Messaggio quando il server non risponde: in locale va acceso, online si sta svegliando
+  const SPENTO = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || Boolean(API_BASE)
+    ? 'Server locale spento: avvia «node server.js» nella cartella di CoForma.'
+    : 'Il server di CoForma non risponde: forse si sta riavviando. Riprova tra un minuto.';
   const api = { stato: null, modello: null, analisi: null, errore: null, chiamate: 0 };
 
   async function getJson(path) {
@@ -134,7 +137,7 @@ const Onshape = (() => {
     try {
       res = await fetch(`${API_BASE}${path}`, { cache: 'no-store' });
     } catch {
-      throw new Error('Server locale spento: avvia «node server.js» nella cartella di CoForma.');
+      throw new Error(SPENTO);
     }
     let body = {};
     try { body = await res.json(); } catch { /* risposta non JSON: es. python http.server */ }
@@ -156,7 +159,7 @@ const Onshape = (() => {
         body: JSON.stringify({ ...body, pezzo: { documentId, wvm, wvmId: workspaceId, elementId } }),
       });
     } catch {
-      throw Object.assign(new Error('Server locale spento: avvia «node server.js» nella cartella di CoForma.'), { status: 0 });
+      throw Object.assign(new Error(SPENTO), { status: 0 });
     }
     let out = {};
     try { out = await res.json(); } catch { /* risposta non JSON */ }

@@ -503,9 +503,9 @@ function cartaApplicata({ inAnalisi }) {
     modello: 'In Onshape CoForma ha aggiunto alla Feature list:',
     simulata: 'Nell\'esempio la modifica è simulata. Sul tuo pezzo CoForma aggiungerebbe in Onshape:',
     profilo: 'Il modello non cambia: CoForma usa solo il profilo di stampa.',
-    permesso: 'Onshape non ha dato il permesso di modificare il modello. Le chiavi API di server.js devono avere «Application can write to your documents» (si sceglie quando le crei). Intanto CoForma usa il profilo di stampa: le pareti da sistemare restano nell\'Analisi e le puoi fare tu con la guida.',
+    permesso: 'Onshape non ha dato il permesso di modificare il modello: il documento deve essere tuo o condiviso con te in modifica (in locale, anche le chiavi API devono avere «Application can write to your documents»). Intanto CoForma usa il profilo di stampa: le pareti da sistemare restano nell\'Analisi e le puoi fare tu con la guida.',
     versione: 'Stai guardando una versione del documento: CoForma può modificare solo un workspace. Usa il profilo di stampa; le pareti restano nell\'Analisi.',
-    server: `Non ho potuto modificare il modello: ${sc.nota || 'il server locale non risponde'}. CoForma usa il profilo di stampa; le pareti restano nell'Analisi.`,
+    server: `Non ho potuto modificare il modello: ${sc.nota || 'il server di CoForma non risponde'}. CoForma usa il profilo di stampa; le pareti restano nell'Analisi.`,
     fallita: 'Onshape non ha accettato le modifiche, quindi il modello non è cambiato. Le pareti restano nell\'Analisi e le puoi sistemare tu con la guida.',
   }[sc.modo];
   const lista = el('ul', 'feature-list');
