@@ -6,33 +6,33 @@ A differenza del Figma, il plugin deve funzionare in ogni situazione: dentro Ons
 
 ## Nel pannello
 
-- **Barra in alto:** «CoForma · Le decisioni restano tue», **Aiuto** (come funziona) e **Nascondi** (riduce il pannello alla sola barra).
+- **Barra in alto:** «CoForma · Progetta, non farti progettare!», **Aiuto** (come funziona) e **Nascondi** (riduce il pannello alla sola barra).
 - **Sotto:** il nome del pezzo letto, il tipo (per esempio «Ingranaggio · 24 denti, modulo 2») e dove gira (app, estensione, esempio).
 - **Quattro schede:**
-  - **Vincoli.** Prima i vincoli: il pezzo letto dal modello, l'uso previsto e tre cursori 0–100 (Resistenza, Velocità di stampa e montaggio, Estetica) con l'ordine che ne esce. **Ripristina** azzera tutto e CoForma avvisa che senza priorità non propone nulla. **Genera strategie** mostra le schede A, B e C:
-    - ogni scheda ha i livelli 1–4 a pallini, quanto segue il tuo ordine, tempo, peso e costo stimati;
-    - la più adatta è evidenziata;
+  - **Vincoli.** Prima i vincoli: il pezzo letto dal modello, l'uso previsto e le **Priorità di progetto**: tre cursori 0–100 (Resistenza, Velocità di stampa e montaggio, Estetica) con l'ordine che ne esce. All'inizio non c'è niente di già scelto (uso vuoto, cursori a 0); **Azzera**, in testa al blocco, li riporta a 0. **Genera strategie** si attiva quando ci sono l'uso e almeno una priorità, e mostra le schede A, B e C:
+    - ogni scheda ha i livelli 1–4 a pallini, quanto è adatta alle tue priorità, tempo, peso e costo stimati;
+    - la più adatta è evidenziata (a pari percentuale vince quella più forte nella tua priorità più alta);
     - **Più dettagli** apre cosa propone, perché per te, pro, contro, incertezza, fonti e una chat sulla strategia;
-    - **Seleziona** la applica e porta subito all'Analisi. Se non è quella consigliata, CoForma spiega cosa perdi e chiede «Applica comunque».
+    - **Applica al modello** (o **Usa questa strategia**, se non cambia il modello) la applica e porta subito all'Analisi. Un messaggio dice sempre se il modello è cambiato oppure no. Se un'altra strategia è davvero più adatta, CoForma spiega cosa perdi e chiede conferma.
   - **Analisi** (si apre da sola dopo aver scelto una strategia). Contiene:
-    - in alto la **strategia scelta**: cosa fa, chi l'ha proposta e chi l'ha scelta; in «Dettagli» perché per te, cosa ha fatto in Onshape, pro e contro e i tuoi vincoli; **Cambia strategia** e **Annulla strategia**;
+    - in alto la **strategia scelta**, il profilo di stampa e se il modello è cambiato; in «Dettagli, cambia o annulla» il perché, cosa ha fatto in Onshape, **Cambia strategia** e **Annulla strategia**;
     - **Ricontrolla**, con sotto l'ora dell'ultimo controllo su Onshape e l'esito («nessuna modifica» oppure «pezzo riletto e rianalizzato»);
-    - i punti da guardare, contati per gravità e numerati sulla **mappa 3D**. I punti aperti sono sempre numerati da 1: **1 è il più grave**, da sistemare per primo. Quando un punto è risolto o ignorato, gli altri si rinumerano;
+    - i punti da guardare, divisi per gravità e numerati sulla **mappa 3D**. I punti aperti sono sempre numerati da 1: **1 è il più grave**, da sistemare per primo. Quando un punto è risolto o ignorato, gli altri si rinumerano;
     - **Scala 1:1:** il pezzo a grandezza vera sullo schermo, dopo una calibrazione con una carta di credito;
     - **Visualizza in AR/XR:** scarica il pezzo in GLB.
     
-    Aprendo un punto si vedono cosa succede, perché conta, l'incertezza, le fonti con link e cosa puoi fare. I pulsanti del punto:
-    - **Guida il comando:** la guida passo per passo dentro il pannello («Passo 2 di 5», Interrompi / Fatto, avanti). Finisce con **Ho fatto: ricontrolla**, che rilegge il pezzo e dice «Punto 4 risolto da te» (prima → dopo) oppure «ancora da sistemare». Se un comando l'hai già usato, la volta dopo CoForma mostra solo il promemoria.
+    Aprendo un punto si vedono subito la guida, cosa succede e cosa puoi fare; «Perché conta», «Fonti e incertezza» e la domanda all'AI si aprono a richiesta. I pulsanti del punto:
+    - **Guidami con…** (il comando, per esempio Fillet): la guida passo per passo dentro il pannello («Passo 2 di 5» con il pallino «i» che spiega dove sono le cose in Onshape, Interrompi / Avanti). Finisce con **Ho fatto: ricontrolla**, che rilegge il pezzo e dice «Punto 4 risolto da te» (prima → dopo) oppure «ancora da sistemare». Se un comando l'hai già usato, la volta dopo CoForma mostra solo il promemoria.
     - **Perché 0,8 mm?:** la tabella dei valori possibili, con fonte.
-    - **Ignora** (con il motivo) e **Segna come sistemato**.
+    - **Ignora** (motivo facoltativo, nessuno già scelto: la conferma dice «Punto 3 ignorato», e «motivo salvato» solo se l'hai dato) e **Segna come sistemato**.
     - **Mostra dove in Onshape:** la mappa di CoForma si avvicina al punto e si gira verso di te; in Onshape le facce e gli spigoli del punto vengono evidenziati. Onshape non permette alle app di muovere la sua vista: per avvicinarti clicchi la zona evidenziata, poi tasto destro → Zoom to selection (il pannello lo ricorda).
-    - **Approfondisci con l'AI:** scrivi nella casella cosa non ti è chiaro (o tocca uno spunto: «Non capisco perché è un problema», «Come lo faccio in Onshape?», «Fammi un esempio concreto», «Da dove viene questo numero?») e premi **Chiedi**. CoForma apre la Chat e manda all'AI (quella della tua chiave) la tua domanda insieme al riassunto del punto: dove, cosa, perché, passi, misure e fonti. Senza domanda chiede una spiegazione più semplice. Poi puoi continuare a fare domande.
+    - **Non ti è chiaro? Chiedi all'AI:** scrivi nella casella cosa non ti è chiaro (o tocca uno spunto: «Non capisco perché è un problema», «Come lo faccio in Onshape?», «Fammi un esempio concreto», «Da dove viene questo numero?») e premi **Chiedi**. CoForma apre la Chat e manda all'AI (quella della tua chiave) la tua domanda insieme al riassunto del punto: dove, cosa, perché, passi, misure e fonti. Senza domanda chiede una spiegazione più semplice. Poi puoi continuare a fare domande.
     
     I punti risolti e ignorati vanno nell'archivio (✓ e –).
-  - **Confronto.** Le decisioni fissate (strategia, uso, ordine) e tre parametri da provare uno alla volta: materiale PLA/PETG/PA12, riempimento e perimetri, ognuno con il lucchetto. La tabella confronta il profilo attuale con la prova (tempo, materiale, costo, indice di robustezza, incertezza) e dice perché cambia. Sotto ci sono:
-    - la **mappa degli spessori**;
+  - **Confronto.** «Confronta diverse opzioni di stampa»: materiale (PLA, PETG, ABS, ASA, TPU, PC, PA12, PA6-CF, filtrati per «Cosa ti serve?»), riempimento e perimetri, ognuno con una «i» che spiega a cosa serve, rispetto a quelle in uso (il modello non cambia). Appena cambi un'opzione la tabella affianca «In uso» e «Con le tue modifiche» (tempo, materiale, costo, indice di robustezza) e dice perché cambia. Sotto ci sono:
+    - la **mappa degli spessori**, da aprire;
     - **Mostra fonti**: schede tecniche con link, e le tue ipotesi di €/kg e flusso, modificabili;
-    - **Usa questa** e **Procedi con l'esportazione**: la checklist che spunti tu, poi **Salva report** (HTML) ed **Esporta STL**. Se manca una spunta, l'esportazione resta bloccata e il pannello dice cosa manca.
+    - **Stampa con le mie modifiche** (compare se hai cambiato qualcosa) e **Procedi con l'esportazione**: **Salva report (PDF)** ed **Esporta STL**. Non ci sono spunte obbligatorie: se restano consigli non seguiti il pannello lo dice, ma si esporta lo stesso.
   - **Chat.** L'assistente, in **Demo guidata** o **AI libera** (vedi più sotto).
 - **Barra in fondo:**
   - stato del modello («Modello sincronizzato · adesso», «Modello non letto», «Anteprima · esempio»); un clic apre **Collegamento Onshape**;
@@ -45,7 +45,7 @@ A differenza del Figma, il plugin deve funzionare in ogni situazione: dentro Ons
   - Se non è cresciuta abbastanza, lo scrive.
   - **Annulla** (nel riepilogo o nel toast) toglie tutte le feature.
 - **I punti dell'Analisi li sistemi tu** (Fillet, Move face, Chamfer…): CoForma ti guida e poi controlla. Così il comando lo impari.
-- **L'AI** (AI libera: Claude, ChatGPT o Gemini, secondo la chiave) può muovere il pannello: cambiare scheda, priorità e uso, generare le strategie, provare un materiale nel Confronto, aprire un punto. Non può applicare strategie, modificare il modello, segnare punti, spuntare la checklist o esportare.
+- **L'AI** (AI libera: Claude, ChatGPT o Gemini, secondo la chiave) può muovere il pannello: cambiare scheda, priorità e uso, generare le strategie, provare un materiale nel Confronto, aprire un punto. Non può applicare strategie, modificare il modello, segnare punti o esportare.
 
 ## Ogni situazione
 
@@ -75,7 +75,8 @@ Le fonti esterne sono link veri, e ogni scheda dice per cosa CoForma la usa:
 | Formlabs | Spessore delle pareti e clip snap-fit |
 | Onshape | Regola dei 45° e guida del comando Fillet |
 | SPIROL | Boss per viti e inserti |
-| Polymaker e Prusament (schede tecniche) | PLA e PETG |
+| Polymaker e Prusament (schede tecniche) | PLA, PETG, ABS, ASA, TPU, PC e PA6-CF |
+| Polymaker Wiki (guida ai materiali) | quale materiale per quale bisogno |
 | Fil-A-Gehr (scheda tecnica) | PA12 |
 | University of Wisconsin | Effetto di perimetri e riempimento |
 
@@ -144,7 +145,7 @@ La chiave resta solo nel browser: nella memoria dell'estensione, oppure in quell
   - Il pannello mostra i link come pulsanti e segnala quelli che non vengono dalla ricerca.
   - Se non ci sono link, lo dice: la risposta è da considerare non verificata.
 - A ogni messaggio riceve lo stato del pannello: scheda, pezzo, vincoli, strategie, strategia applicata, punti dell'Analisi (aperti, risolti e ignorati), Confronto e modalità Onshape.
-- **Memoria interna:** CoForma tiene un diario di tutto quello che fai e decidi nel pannello (schede aperte, vincoli, strategia, punti aperti, passi delle guide, ricontrolli con esito, punti risolti o ignorati, prove nel Confronto, spunte, domande in Chat). Il diario non si vede: va all'AI con ogni messaggio, così sa già cosa è successo e da dove ripartire. Resta nel browser, uno per pezzo (al massimo 150 voci); le voci di prima di un ricaricamento sono segnate come «sessioni precedenti».
+- **Memoria interna:** CoForma tiene un diario di tutto quello che fai e decidi nel pannello (schede aperte, vincoli, strategia, punti aperti, passi delle guide, ricontrolli con esito, punti risolti o ignorati, prove nel Confronto, domande in Chat). Il diario non si vede: va all'AI con ogni messaggio, così sa già cosa è successo e da dove ripartire. Resta nel browser, uno per pezzo (al massimo 150 voci); le voci di prima di un ricaricamento sono segnate come «sessioni precedenti».
 - Comandi: `vai_alla_fase`, `imposta_priorita`, `imposta_uso`, `genera_strategie`, `seleziona_strategia` (aggiunge un pulsante che apre il dettaglio: non applica), `prova_materiale`, `evidenzia_warning`, `seleziona_nel_modello`, `proponi_apertura`. Ogni azione compare come riga nella risposta e finisce nella cronologia come «AI, su tua richiesta».
 
 **Dettagli tecnici**
@@ -267,9 +268,9 @@ Serve per far comparire CoForma nel pannello destro del Part Studio. Le chiavi A
 
 Con `node server.js` acceso, importa `modello/ingranaggio-z24.step` e apri il pannello in Onshape. In basso a sinistra deve comparire un pallino verde con scritto **Modello sincronizzato · adesso**. Se c'è scritto **Modello non letto**, il motivo è in Collegamento Onshape (clic sulla barra) e intanto il pannello mostra l'esempio.
 
-1. **Vincoli:** il pezzo deve risultare «Ingranaggio · 24 denti, modulo 2». Premi Genera strategie: la B è consigliata con le priorità di partenza.
-2. Seleziona la **A** → Applica comunque. Nella Feature list di Onshape compaiono le feature «CoForma A · parete …». Il riepilogo dice «verificato 0,89 → 1,6 mm» per le nervature.
-3. **Analisi:** apri il punto dei denti → **Guida il comando Fillet** → segui i passi in Onshape → **Ho fatto: ricontrolla**. Deve comparire «Punto … risolto da te».
+1. **Vincoli:** il pezzo deve risultare «Ingranaggio · 24 denti, modulo 2». Scegli «Regge un carico» e metti Resistenza 80, Velocità 40, Estetica 20, poi premi Genera strategie: la A è consigliata.
+2. Sulla **A** premi **Applica al modello**. Nella Feature list di Onshape compaiono le feature «CoForma A · parete …». Il riepilogo dice «verificato 0,89 → 1,6 mm» per le nervature.
+3. **Analisi:** apri il punto dei denti → **Guidami con Fillet** → segui i passi in Onshape → **Ho fatto: ricontrolla**. Deve comparire «Punto … risolto da te».
 4. **Confronto:** prova PLA e PETG, poi **Procedi con l'esportazione**.
 5. **Annulla strategia:** le feature di CoForma spariscono dalla Feature list.
 

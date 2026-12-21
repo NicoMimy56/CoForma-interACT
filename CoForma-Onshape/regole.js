@@ -28,7 +28,7 @@
         perche: 'Quando l\'ingranaggio trasmette coppia, ogni dente si piega come una piccola trave incastrata alla base. In uno spigolo vivo la tensione si concentra su una linea: è lì che nasce la crepa. Nella stampa FDM succede prima, perché l\'unione tra gli strati è il punto debole.',
         incertezza: { livello: 2, testo: `media · il modulo (${n(d.modulo)}) è stimato dal diametro esterno e dal numero di denti` },
         comando: 'Fillet',
-        sintesi: `Aggiungi un raccordo di ${mm(d.raggio)} alla base dei denti (circa 0,38 × modulo). Lo fai tu con il comando Fillet: CoForma ti guida.`,
+        sintesi: `Aggiungi un raccordo di ${mm(d.raggio)} alla base dei denti (circa 0,38 × modulo). Comando Onshape: Fillet.`,
         passi: [
           { t: 'Scegli Fillet nella barra in alto', d: 'È l\'icona con l\'angolo arrotondato, nella barra degli strumenti del Part Studio.' },
           { t: 'Seleziona i 2 spigoli alla base di un vano', d: 'Scegli un solo vano tra due denti: i due spigoli dove i fianchi toccano il fondo.', sel: 'EDGE' },
@@ -62,7 +62,7 @@
         perche: 'A ogni scatto la clip si piega, e quasi tutta la piegatura si concentra alla radice. Nella stampa FDM l\'unione tra gli strati è il punto debole: con una radice sottile e uno spigolo vivo, dopo un po\' di scatti la zona può sbiancarsi, creparsi o restare piegata.',
         incertezza: INCERTEZZA.media,
         comando: 'Fillet',
-        sintesi: `Aggiungi un raccordo di ${mm(d.raggio)} alla radice della clip. Lo fai tu con il comando Fillet: CoForma ti guida.`,
+        sintesi: `Aggiungi un raccordo di ${mm(d.raggio)} alla radice della clip. Comando Onshape: Fillet.`,
         passi: [
           { t: 'Scegli Fillet nella barra in alto', d: 'È l\'icona con l\'angolo arrotondato, nella barra degli strumenti del Part Studio.' },
           { t: 'Seleziona lo spigolo della radice', d: 'Sul lato interno della piega. Se le clip sono più di una, selezionale tutte nello stesso Fillet.', sel: 'EDGE' },
@@ -102,7 +102,7 @@
           : `Con ugello da 0,4 mm una parete di ${mm(d.spessore)} si stampa con due linee e un riempimento irregolare in mezzo. Con ${mm(d.soglia)} diventano ${linee} linee piene, che reggono meglio e non lasciano vuoti.`,
         incertezza: INCERTEZZA.bassa,
         comando: 'Move face',
-        sintesi: `Porta ${nervature ? 'le nervature' : 'la parete'} a ${mm(d.soglia)}: diventano ${linee} linee piene. Lo fai tu con Move face (o cambiando la misura nello sketch): CoForma ti guida.`,
+        sintesi: `Porta ${nervature ? 'le nervature' : 'la parete'} a ${mm(d.soglia)}: diventano ${linee} linee piene. Comando Onshape: Move face (o la misura nello sketch).`,
         passi: [
           { t: 'Trova nella Feature list la feature che le disegna', d: 'Di solito un Extrude o uno sketch. Se la trovi, aprila con doppio clic e cambia lo spessore: è il modo più pulito.' },
           { t: 'Oppure scegli Move face nella barra in alto', d: 'Tipo «Offset». Serve se non trovi la misura nello sketch.' },
@@ -137,7 +137,7 @@
         perche: 'Quando avviti, la vite allarga il foro e spinge sulla parete del boss. Se la parete è sottile il boss si crepa lungo gli strati o si ovalizza, e la vite non tiene più.',
         incertezza: INCERTEZZA.bassa,
         comando: 'Sketch',
-        sintesi: `Porta il diametro esterno del boss ad almeno ${mm(minimo)}. Lo fai tu cambiando la misura nello sketch: CoForma ti guida.`,
+        sintesi: `Porta il diametro esterno del boss ad almeno ${mm(minimo)}. Si fa cambiando la misura nello sketch.`,
         passi: [
           { t: 'Apri lo sketch del cerchio esterno del boss', d: 'Nella Feature list, doppio clic sullo sketch (o sull\'Extrude) che disegna il boss.' },
           { t: `Porta il diametro esterno ad almeno ${mm(minimo)}`, d: `Foro da ${mm(d.foro)} più ${mm(d.soglia)} di parete per lato. Il foro lascialo com'è: dipende dalla vite.`, sel: 'FACE' },
@@ -188,7 +188,7 @@
         perche: 'La stampante appoggia ogni strato su quello sotto. Oltre 45° lo strato nuovo sporge troppo e cade nel vuoto: servono supporti, che poi vanno staccati e lasciano la superficie ruvida.',
         incertezza: INCERTEZZA.media,
         comando: 'Chamfer',
-        sintesi: 'Aggiungi uno smusso a 45° sotto la sporgenza, così la stampa sale a gradini; oppure accetta i supporti. Lo fai tu con Chamfer: CoForma ti guida.',
+        sintesi: 'Aggiungi uno smusso a 45° sotto la sporgenza, così la stampa sale a gradini; oppure accetta i supporti. Comando Onshape: Chamfer.',
         passi: [
           { t: 'Prima prova a ruotare il pezzo nello slicer', d: 'Senza toccare il modello: se quella faccia guarda in alto o poggia sul piatto, il problema sparisce.' },
           { t: 'Altrimenti scegli Chamfer nella barra in alto', d: 'È l\'icona con l\'angolo tagliato.' },

@@ -8,7 +8,8 @@ const PRIORITA = [
   { k: 'velocita', nome: 'Velocità di stampa e montaggio', breve: 'Velocità', input: 'pri-vel' },
   { k: 'estetica', nome: 'Estetica', input: 'pri-est' },
 ];
-const PRIORITA_DEFAULT = { resistenza: 80, velocita: 60, estetica: 20 };
+// Nessuna priorità già data: i valori li sceglie la persona
+const PRIORITA_DEFAULT = { resistenza: 0, velocita: 0, estetica: 0 };
 const livello = (v) => (v >= 67 ? 'Alta' : v >= 34 ? 'Media' : 'Bassa');
 
 const USI = {
@@ -21,13 +22,45 @@ const USI = {
 /* —— Materiali: valori dalle schede tecniche (fonti con link) —— */
 // flusso: mm³/s che CoForma ipotizza per stimare il tempo; prezzo: €/kg d'esempio.
 // Entrambi si cambiano nella scheda «Fonti tecniche».
+// caldo: °C a cui il provino comincia a piegarsi (HDT a 0,45 MPa); null = non c'è sulla scheda.
+// trazioneZ null = la scheda non la dà: per quel materiale l'indice di robustezza non si calcola.
+// bisogni: per cosa si sceglie (chiavi di BISOGNI); attenzione: cosa serve per stamparlo.
 const MATERIALI = {
-  PLA: { nome: 'PLA', densita: 1.24, trazioneXY: 52.3, trazioneZ: 40.5, flusso: 8, prezzo: 25, fonte: 'pla', densitaFonte: 'plaDensita',
-    perche: 'Il PLA è il materiale di riferimento: facile da stampare e rigido. Tra gli strati (asse Z) regge 40,5 MPa sulla scheda tecnica.' },
-  PETG: { nome: 'PETG', densita: 1.25, trazioneXY: 50.8, trazioneZ: 42.8, flusso: 6, prezzo: 28, fonte: 'petg', densitaFonte: 'petg',
-    perche: 'Sulla scheda tecnica il PETG regge come il PLA lungo gli strati, un po\' meglio tra uno strato e l\'altro (42,8 contro 40,5 MPa). Si stampa più lentamente, quindi il tempo cresce.' },
-  PA12: { nome: 'PA12', densita: 1.01, trazioneXY: 43, trazioneZ: 43, flusso: 5, prezzo: 60, fonte: 'pa12', densitaFonte: 'pa12',
-    perche: 'Il nylon PA12 è più leggero (1,01 g/cm³) e la scheda dà 43 MPa a trazione. Si stampa più lentamente e costa di più: conviene se il pezzo deve resistere all\'usura, da verificare sulla scheda del tuo filo.' },
+  PLA: { nome: 'PLA', densita: 1.24, trazioneXY: 52.3, trazioneZ: 40.5, caldo: 60, flusso: 8, prezzo: 25, fonte: 'pla', densitaFonte: 'plaDensita',
+    bisogni: ['facile'], adatto: 'Prototipi e pezzi che stanno al fresco.', attenzione: 'Si ammorbidisce verso i 60 °C, per esempio in auto al sole.',
+    perche: 'PLA: facile da stampare e rigido, ma teme il caldo (circa 60 °C).' },
+  PETG: { nome: 'PETG', densita: 1.25, trazioneXY: 50.8, trazioneZ: 42.8, caldo: 78, flusso: 6, prezzo: 28, fonte: 'petg', densitaFonte: 'petg',
+    bisogni: ['facile', 'aperto'], adatto: 'Pezzi funzionali di tutti i giorni, anche all\'aperto.', attenzione: 'Può scheggiarsi se cade; tende a lasciare fili.',
+    perche: 'PETG: tra gli strati regge un po\' più del PLA (42,8 contro 40,5 MPa) e sopporta più caldo. Si stampa più lentamente.' },
+  ABS: { nome: 'ABS', densita: 1.04, trazioneXY: 33.4, trazioneZ: 29.7, caldo: 100, flusso: 8, prezzo: 25, fonte: 'abs', densitaFonte: 'abs',
+    bisogni: ['calore', 'urti'], adatto: 'Pezzi che prendono colpi o stanno vicino a fonti di calore.', attenzione: 'Servono stampante chiusa e stanza areata: si deforma ed emette vapori.',
+    perche: 'ABS: leggero, regge gli urti e circa 100 °C. Tra gli strati è più debole del PLA (29,7 contro 40,5 MPa).' },
+  ASA: { nome: 'ASA', densita: 1.13, trazioneXY: 43.8, trazioneZ: 32, caldo: 103, flusso: 8, prezzo: 32, fonte: 'asa', densitaFonte: 'asa',
+    bisogni: ['aperto', 'calore'], adatto: 'Pezzi che restano fuori, al sole e alla pioggia.', attenzione: 'Servono stampante chiusa e stanza areata.',
+    perche: 'ASA: simile all\'ABS ma resiste ai raggi UV. Regge circa 103 °C; tra gli strati 32 MPa.' },
+  TPU: { nome: 'TPU', densita: 1.22, trazioneXY: null, trazioneZ: null, caldo: null, flusso: 2.5, prezzo: 35, fonte: 'tpu', densitaFonte: 'tpu',
+    bisogni: ['flessibile', 'urti', 'usura'], adatto: 'Guarnizioni, piedini, paracolpi, cover.', attenzione: 'È gomma: non va bene per parti rigide come un ingranaggio. Si stampa piano.',
+    perche: 'TPU 95A: flessibile, si allunga di oltre 5 volte prima di rompersi. La robustezza non si confronta con quella dei materiali rigidi. Si stampa molto più lentamente.' },
+  PC: { nome: 'PC', densita: 1.19, trazioneXY: 69.1, trazioneZ: 52.8, caldo: 111, flusso: 5, prezzo: 45, fonte: 'pc', densitaFonte: 'pc',
+    bisogni: ['carico', 'calore'], adatto: 'Pezzi sotto carico che si scaldano.', attenzione: 'Difficile: ugello oltre 260 °C, stampante chiusa, filo ben asciutto.',
+    perche: 'Policarbonato: tra gli strati regge 52,8 MPa, contro 40,5 del PLA, e sopporta circa 111 °C. È più difficile da stampare.' },
+  PA12: { nome: 'PA12', densita: 1.01, trazioneXY: 43, trazioneZ: 43, caldo: null, flusso: 5, prezzo: 60, fonte: 'pa12', densitaFonte: 'pa12',
+    bisogni: ['usura'], adatto: 'Ingranaggi, perni e parti che strisciano.', attenzione: 'Assorbe umidità: va asciugato prima di stampare.',
+    perche: 'Nylon PA12: leggero (1,01 g/cm³) e adatto alle parti che strisciano. Costa di più e si stampa più lentamente.' },
+  'PA6-CF': { nome: 'PA6-CF', densita: 1.17, trazioneXY: 109.3, trazioneZ: 54, caldo: 215, flusso: 5, prezzo: 90, fonte: 'pa6cf', densitaFonte: 'pa6cf',
+    bisogni: ['carico', 'calore'], adatto: 'Parti rigide molto caricate, al posto del metallo leggero.', attenzione: 'Serve un ugello temprato. Con l\'umidità la resistenza tra gli strati scende da 54 a 25,5 MPa.',
+    perche: 'Nylon con fibra di carbonio: il più resistente della lista se resta asciutto (54 MPa tra gli strati; 25,5 se prende umidità). Vuole un ugello temprato e costa di più.' },
+};
+
+// Il bisogno filtra i materiali del Confronto
+const BISOGNI = {
+  facile: 'Facile da stampare',
+  carico: 'Regge un carico',
+  calore: 'Resiste al calore (da 100 °C)',
+  aperto: 'Sta all\'aperto',
+  urti: 'Prende colpi',
+  usura: 'Striscia o si consuma',
+  flessibile: 'Deve essere flessibile',
 };
 
 /* —— Strategie: tre ricette generiche che CoForma adatta al pezzo letto —— */
@@ -68,9 +101,10 @@ function stimaStampa({ volume, area, altezza }, profilo, materiale, prezzi = {})
   const strati = (altezza || 10) / profilo.layer;
   const minuti = (estruso / m.flusso + strati * 4) / 60;
   const prezzo = prezzi[materiale] ?? m.prezzo;
-  const robustezza = Math.min(100, Math.round((m.trazioneZ / 50) * (0.4 + 0.6 * (estruso / volume)) * 100));
+  const robustezza = m.trazioneZ == null ? null : Math.min(100, Math.round((m.trazioneZ / 50) * (0.4 + 0.6 * (estruso / volume)) * 100));
   return { grammi, minuti, costo: (grammi / 1000) * prezzo, robustezza, incertezza: 25 };
 }
+const fmtRob = (s) => (s.robustezza == null ? 'non confrontabile' : `${s.robustezza}/100`);
 const fmtMin = (min) => {
   const h = Math.floor(min / 60);
   const m = Math.round(min - h * 60);
@@ -113,10 +147,16 @@ const SOURCES = {
   inserto: { title: 'Boss per inserti e viti in FDM', editore: 'SPIROL · white paper', detail: 'Boss di circa 1.5–2 volte il diametro dell\'inserto, con perimetri sufficienti', usatoPer: 'parete dei boss', reliability: '4/5 · prova di laboratorio', url: 'https://www.spirol.com/resources/white-papers/how-to-select-a-threaded-insert-for-your-3d-printed-assembly/', link: 'Apri il white paper' },
   raccordo: { title: 'Comando Fillet in Onshape', editore: 'Onshape · documentazione', detail: 'Guida ufficiale: come raccordare uno spigolo nel Part Studio', usatoPer: 'guida al comando Fillet', reliability: '5/5 · documentazione Onshape', url: 'https://cad.onshape.com/help/Content/fillet.htm', link: 'Apri la guida Fillet' },
   iso53: { title: 'ISO 53 · profilo di riferimento degli ingranaggi', editore: 'ISO · norma (scheda)', detail: 'Profilo di riferimento della dentiera: raggio di raccordo al piede 0,38 × modulo', usatoPer: 'raccordo alla base dei denti', reliability: '5/5 · norma tecnica', url: 'https://www.iso.org/standard/22643.html', link: 'Apri la scheda ISO 53' },
-  pla: { title: 'Scheda tecnica PolyLite PLA', editore: 'Polymaker · TDS V5.3', detail: 'Trazione 52,3 MPa nel piano (X-Y) e 40,5 MPa tra gli strati (Z), ISO 527', usatoPer: 'robustezza del PLA nel Confronto', reliability: '4/5 · scheda del produttore', url: 'https://polymaker.com/wp-content/uploads/lana-downloads/PolyLite_PLA_TDS_V5.3.pdf', link: 'Apri la scheda PLA' },
+  pla: { title: 'Scheda tecnica PolyLite PLA', editore: 'Polymaker · TDS V5.4', detail: 'Trazione 52,3 MPa nel piano (X-Y) e 40,5 MPa tra gli strati (Z), ISO 527', usatoPer: 'robustezza del PLA nel Confronto', reliability: '4/5 · scheda del produttore', url: 'https://wiki.polymaker.com/polymaker-products/more-about-our-products/documents/technical-data-sheets/pla/polylite-tm-pla', link: 'Apri la scheda PLA' },
   plaDensita: { title: 'Scheda tecnica Prusament PLA', editore: 'Prusa Polymers · TDS (copia MatterHackers)', detail: 'Densità 1,24 g/cm³ (ISO 1183)', usatoPer: 'peso e costo del PLA', reliability: '4/5 · scheda del produttore', url: 'https://www.matterhackers.com/r/xFvGl8', link: 'Apri la scheda Prusament PLA' },
   petg: { title: 'Dati tecnici dei filamenti Polymaker', editore: 'Polymaker · Technical Data at a Glance', detail: 'PolyLite PETG: densità 1,25 g/cm³, trazione 50,8 MPa (X-Y); la scheda V5.4 dà 42,8 MPa tra gli strati (Z)', usatoPer: 'peso, costo e robustezza del PETG', reliability: '4/5 · dati del produttore', url: 'https://wiki.polymaker.com/polymaker-products/polymaker-filaments/technical-data-at-a-glance', link: 'Apri i dati Polymaker' },
   pa12: { title: 'Scheda tecnica PA12', editore: 'Fil-A-Gehr · datasheet', detail: 'Densità 1010 kg/m³ (ISO 1183), sforzo a snervamento 43 MPa (ISO 527)', usatoPer: 'peso, costo e robustezza del PA12', reliability: '4/5 · scheda del produttore', url: 'https://cdn.shopify.com/s/files/1/0672/7306/4714/files/FIL-A-GEHR_PA12_Data.pdf', link: 'Apri la scheda PA12' },
+  abs: { title: 'Scheda tecnica PolyLite ABS', editore: 'Polymaker · TDS V5.6', detail: 'Densità 1,04 g/cm³; trazione 33,4 MPa (X-Y) e 29,7 MPa (Z); HDT 100 °C', usatoPer: 'peso, costo e robustezza dell\'ABS', reliability: '4/5 · scheda del produttore', url: 'https://polymaker.com/wp-content/uploads/lana-downloads/TDS_Polymaker_PolyLite-ABS_V5.6_2025-12-30_EN.pdf', link: 'Apri la scheda ABS' },
+  asa: { title: 'Scheda tecnica Polymaker ASA', editore: 'Polymaker · Technical Data Sheets', detail: 'Densità 1,13 g/cm³; trazione 43,8 MPa (X-Y) e 32 MPa (Z); HDT 103 °C', usatoPer: 'peso, costo e robustezza dell\'ASA', reliability: '4/5 · scheda del produttore', url: 'https://wiki.polymaker.com/polymaker-products/more-about-our-products/documents/technical-data-sheets/abs-asa/polymaker-tm-asa', link: 'Apri la scheda ASA' },
+  tpu: { title: 'Scheda tecnica PolyFlex TPU95', editore: 'Polymaker · Technical Data Sheets', detail: 'Densità 1,20–1,24 g/cm³; allungamento a rottura 551% (X-Y); la resistenza tra gli strati non è indicata', usatoPer: 'peso e costo del TPU', reliability: '4/5 · scheda del produttore', url: 'https://wiki.polymaker.com/polymaker-products/more-about-our-products/documents/technical-data-sheets/tpu/polyflex-tm-tpu95', link: 'Apri la scheda TPU' },
+  pc: { title: 'Scheda tecnica PolyLite PC', editore: 'Polymaker · Technical Data Sheets', detail: 'Densità 1,19 g/cm³; trazione 69,1 MPa (X-Y) e 52,8 MPa (Z); HDT 111 °C', usatoPer: 'peso, costo e robustezza del PC', reliability: '4/5 · scheda del produttore', url: 'https://wiki.polymaker.com/polymaker-products/more-about-our-products/documents/technical-data-sheets/polycarbonate/polylite-tm-pc', link: 'Apri la scheda PC' },
+  pa6cf: { title: 'Scheda tecnica Fiberon PA6-CF20', editore: 'Polymaker Fiberon · TDS V1.1', detail: 'Densità 1,17 g/cm³; provini ricotti: 109,3 MPa (X-Y) e 54 MPa (Z) asciutti, 25,5 MPa (Z) con umidità 5,3%; HDT 215 °C', usatoPer: 'peso, costo e robustezza del PA6-CF', reliability: '4/5 · scheda del produttore', url: 'https://fiberon.polymaker.com/wp-content/uploads/TDS_FIBERON-PA6-CF20_V1.1_EN.pdf', link: 'Apri la scheda PA6-CF' },
+  materiali: { title: 'Guida ai materiali per la stampa 3D', editore: 'Polymaker Wiki', detail: 'Per cosa si usa ogni materiale e cosa serve per stamparlo', usatoPer: 'scelta del materiale in base al bisogno', reliability: '3/5 · guida del produttore', url: 'https://wiki.polymaker.com/the-basics/3d-printing-materials', link: 'Apri la guida ai materiali' },
   perimetri: { title: 'Perimetri e riempimento: prove di robustezza', editore: 'University of Wisconsin · prove di flessione', detail: 'Il riempimento non aumenta la resistenza in modo lineare; più pareti e più riempimento danno i pezzi più robusti', usatoPer: 'effetto di perimetri e riempimento nelle strategie', reliability: '3/5 · prova di laboratorio', url: 'https://additive-mfg.me.wisc.edu/?p=2774', link: 'Apri le prove' },
   onshapeApi: { title: 'Modello Onshape letto ora', editore: 'Onshape · API REST', detail: 'Parti, misure e feature del Part Studio aperto', usatoPer: 'nome, ingombro, volume e geometria del pezzo', reliability: '5/5 · dato del modello', url: null, link: null },
   misure: { title: 'Analisi geometrica del pezzo', editore: 'CoForma', detail: 'Spessori, spigoli e sbalzi misurati sulla mesh del pezzo: stima, non calcolo FEA', usatoPer: 'tutti i punti dell\'Analisi', reliability: '3/5 · stima geometrica', url: null, link: null },
@@ -148,7 +188,7 @@ function inventReply(question, ctx = {}) {
     return { text: `I limiti della ${s.id}: ${s.contro.join(' ')}`, sources: pickSources('strategie', 'misure') };
   }
   if (s && /margine|basso|sicur/.test(q)) {
-    return { text: `CoForma non calcola un coefficiente di sicurezza: dà un indice di robustezza ${s.stima ? `(${s.stima.robustezza}/100) ` : ''}che dipende dal materiale tra gli strati, dai perimetri e dal riempimento. Per un pezzo che lavora davvero serve una prova fisica.`, sources: pickSources('stime', 'perimetri') };
+    return { text: `CoForma non calcola un coefficiente di sicurezza: dà un indice di robustezza ${s.stima ? `(${fmtRob(s.stima)}) ` : ''}che dipende dal materiale tra gli strati, dai perimetri e dal riempimento. Per un pezzo che lavora davvero serve una prova fisica.`, sources: pickSources('stime', 'perimetri') };
   }
   if (/fillet|raccord|denti|piede/.test(q)) {
     return { text: 'Il raccordo lo fai tu con Fillet: scegli Fillet nella barra in alto, seleziona gli spigoli indicati nell\'Analisi, scrivi il raggio e conferma. Per un ingranaggio basta raccordare un vano e ripeterlo con Circular pattern. Poi premi «Ho fatto: ricontrolla».', sources: pickSources('raccordo', 'iso53') };
@@ -162,8 +202,10 @@ function inventReply(question, ctx = {}) {
   if (/sbalz|support|45/.test(q)) {
     return { text: 'Oltre 45° dalla verticale uno strato sporge troppo e serve un supporto. Prima prova a ruotare il pezzo nello slicer; se non basta, uno smusso a 45° con Chamfer fa salire la stampa a gradini.', sources: pickSources('sbalzo', 'misure') };
   }
-  if (/pla|petg|pa12|nylon|material|filamento/.test(q)) {
-    return { text: 'Nel Confronto puoi provare PLA, PETG e PA12 sul tuo pezzo: cambiano tempo, peso, costo e robustezza stimati. I valori vengono dalle schede tecniche dei produttori e cambiano tra marche e lotti: controlla la scheda della tua bobina.', sources: pickSources('pla', 'petg', 'pa12', 'stime') };
+  if (/\b(pla|petg|abs|asa|tpu|pc|pa12|pa6)\b|nylon|policarbonato|gomma|flessibil|material|filamento/.test(q)) {
+    const uno = Object.values(MATERIALI).find((m) => new RegExp(`\\b${m.nome.toLowerCase()}\\b`).test(q));
+    if (uno) return { text: `${uno.perche} Adatto a: ${uno.adatto} Attenzione: ${uno.attenzione}`, sources: pickSources(uno.fonte, 'materiali') };
+    return { text: `Dipende da cosa deve fare il pezzo. Nel Confronto scegli il bisogno (per esempio «${BISOGNI.aperto}») e CoForma mostra i materiali adatti: ${Object.keys(MATERIALI).join(', ')}. I valori cambiano tra marche: controlla la scheda della tua bobina.`, sources: pickSources('materiali', 'stime') };
   }
   if (/± ?\d|incertezz|significa/.test(q)) {
     return { text: 'L\'incertezza dice quanto può sbagliare la stima: ±25% vuol dire che 40 minuti possono essere tra 30 e 50. Le misure di spessore invece sono dirette sulla forma del pezzo e sbagliano poco.', sources: pickSources('stime', 'misure') };

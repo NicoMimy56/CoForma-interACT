@@ -22,9 +22,10 @@
     <header class="topbar">
       <div class="brand">
         <img src="icon.png" alt="" width="22" height="22">
-        <span class="brand-name">CoForma</span>
-        <span class="brand-sep" aria-hidden="true">·</span>
-        <span class="brand-motto">Le decisioni restano tue</span>
+        <div class="brand-testo">
+          <span class="brand-name">CoForma</span>
+          <span class="brand-motto">Progetta, non farti progettare!</span>
+        </div>
       </div>
       <div class="top-actions">
         <button type="button" class="top-btn" data-sheet="aiuto">Aiuto</button>
@@ -54,14 +55,11 @@
       <!-- Vincoli -->
       <section class="tabpanel" id="tab-vincoli" role="tabpanel" aria-labelledby="tabbtn-vincoli">
         <div id="vincoli-form">
-          <div class="box info">
-            <p class="box-title">Prima i vincoli</p>
-            <p>CoForma non propone nulla finché non dici cosa conta per te. Le strategie seguono l'ordine che dai qui.</p>
-          </div>
-
           <section class="card">
-            <p class="overline">Pezzo letto dal modello</p>
-            <dl class="pezzo-dati" id="pezzo-dati"></dl>
+            <details class="tendina-interna">
+              <summary>Misure lette dal modello</summary>
+              <dl class="pezzo-dati" id="pezzo-dati"></dl>
+            </details>
             <p class="small muted" id="pezzo-fonte"></p>
           </section>
 
@@ -74,15 +72,15 @@
 
           <section class="card">
             <div class="card-head">
-              <p class="overline">Cosa conta di più</p>
-              <button type="button" class="link" id="pri-reset">Ripristina</button>
+              <p class="overline">Priorità di progetto</p>
+              <button type="button" class="link" id="pri-reset">Azzera</button>
             </div>
             <div class="sliders" id="sliders"></div>
             <div class="box neutral" id="ordine" aria-live="polite"></div>
           </section>
 
           <button type="button" class="btn primary wide" id="genera">Genera strategie</button>
-          <p class="small muted center" id="genera-help">Le strategie sono proposte: le applichi solo se le selezioni tu.</p>
+          <p class="small muted center" id="genera-help"></p>
         </div>
 
         <div id="vincoli-strategie" hidden>
@@ -90,10 +88,9 @@
           <div id="applicata"></div>
           <div class="section-head">
             <h2 class="h2">Strategie per il tuo pezzo</h2>
-            <span class="small muted">3 proposte</span>
           </div>
           <div class="strategie" id="strategie" role="list"></div>
-          <p class="small muted">Ogni strategia è una proposta di CoForma calcolata sulle tue priorità: tempo e peso sono stime ±25%. Se la applichi, CoForma cambia solo le pareti indicate (con Move face) e lo segna nella Feature list; puoi annullare.</p>
+          <p class="small muted">Tempo, peso e costo sono stime (±25%). Le modifiche al modello si possono annullare.</p>
         </div>
       </section>
 
@@ -101,17 +98,19 @@
       <section class="tabpanel" id="tab-analisi" role="tabpanel" aria-labelledby="tabbtn-analisi" hidden>
         <div class="empty" id="analisi-vuota">
           <p class="h2">Prima scegli una strategia</p>
-          <p>L'Analisi dipende dal profilo di stampa della strategia: con più perimetri cambiano le soglie delle pareti.</p>
+          <p>I controlli sul pezzo dipendono da come lo stampi.</p>
           <button type="button" class="btn primary" data-tab-go="vincoli">Vai ai Vincoli</button>
         </div>
         <div id="analisi-piena" hidden>
-          <div id="strategia-scelta"></div>
-          <div class="section-head">
-            <h2 class="h2" id="analisi-titolo">Analisi del pezzo</h2>
-            <button type="button" class="btn ghost small" id="ricontrolla-tutto">Ricontrolla</button>
+          <div class="pila" id="analisi-testa">
+            <div id="strategia-scelta"></div>
+            <div class="section-head">
+              <h2 class="h2">Analisi del pezzo</h2>
+              <button type="button" class="btn ghost small" id="ricontrolla-tutto">Ricontrolla</button>
+            </div>
+            <p class="micro muted" id="ultimo-controllo" aria-live="polite"></p>
           </div>
-          <p class="micro muted" id="ultimo-controllo" aria-live="polite"></p>
-          <div class="conteggi" id="conteggi"></div>
+          <button type="button" class="link" id="torna-punti" hidden>← Tutti i punti</button>
 
           <div class="mappa-box">
             <div class="mappa" id="mappa" aria-label="Mappa del pezzo: i numeri sono i punti dell'Analisi"></div>
@@ -133,46 +132,43 @@
       <section class="tabpanel" id="tab-confronto" role="tabpanel" aria-labelledby="tabbtn-confronto" hidden>
         <div class="empty" id="confronto-vuoto">
           <p class="h2">Prima scegli una strategia</p>
-          <p>Il Confronto parte dalla strategia che hai applicato: provi un parametro alla volta e vedi cosa cambia.</p>
+          <p>Poi qui provi altri materiali e impostazioni di stampa e vedi cosa cambia.</p>
           <button type="button" class="btn primary" data-tab-go="vincoli">Vai ai Vincoli</button>
         </div>
         <div id="confronto-pieno" hidden>
-          <section class="card">
-            <p class="overline">Decisioni fissate</p>
-            <div class="chips" id="fissate"></div>
-          </section>
+          <div class="pila">
+            <h2 class="h2">Confronta diverse opzioni di stampa</h2>
+            <p class="small muted" id="fissate"></p>
+          </div>
 
           <section class="card">
             <div class="card-head">
-              <p class="overline">Prova un'alternativa</p>
-              <button type="button" class="link" id="prova-reset">Torna alla strategia</button>
+              <p class="overline">Opzioni di stampa</p>
+              <button type="button" class="link" id="prova-reset" hidden>Annulla le modifiche</button>
             </div>
             <div class="nodi" id="nodi"></div>
           </section>
 
           <section class="card">
             <table class="tabella" id="tabella">
-              <thead><tr><th scope="col"><span class="sr-only">Valore</span></th><th scope="col">Attuale</th><th scope="col">Prova</th></tr></thead>
+              <thead><tr><th scope="col"><span class="sr-only">Valore</span></th><th scope="col" id="col-attuale">In uso</th><th scope="col">Con le tue modifiche</th></tr></thead>
               <tbody></tbody>
             </table>
             <div class="box neutral" id="perche-cambia"></div>
             <div class="row">
               <button type="button" class="btn ghost small" data-sheet="fonti">Mostra fonti</button>
-              <span class="small muted">Stime ±25%: il tempo vero lo dà lo slicer.</span>
+              <span class="small muted">Stime ±25%</span>
             </div>
           </section>
 
-          <section class="card">
-            <div class="card-head">
-              <p class="overline">Spessori del pezzo</p>
-              <button type="button" class="btn ghost small" data-sheet="ar">AR/XR</button>
-            </div>
+          <details class="tendina" id="spessori">
+            <summary>Spessori del pezzo</summary>
             <div class="mappa piccola" id="mappa-spessori" aria-label="Mappa degli spessori del pezzo"></div>
             <ul class="legenda-spessori" id="legenda-spessori"></ul>
-          </section>
+          </details>
 
           <div class="azioni-fondo">
-            <button type="button" class="btn ghost" id="usa-prova" disabled>Usa questa</button>
+            <button type="button" class="btn ghost" id="usa-prova" hidden>Stampa con le mie modifiche</button>
             <button type="button" class="btn primary" id="procedi">Procedi con l'esportazione</button>
           </div>
         </div>
@@ -214,9 +210,6 @@
   <!-- Modello per la chat: la usano la scheda Chat e il dettaglio di una strategia -->
   <template id="chat-template">
     <div class="chat">
-      <div class="chat-policy" role="note">
-        <strong>Fonti sempre visibili.</strong> Ogni risposta dice da dove viene; senza fonte è da verificare.
-      </div>
       <div class="chat-thread" role="log" aria-live="polite" aria-relevant="additions"></div>
       <div class="chat-suggestions" aria-label="Domande rapide"></div>
       <form class="chat-compose">

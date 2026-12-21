@@ -34,6 +34,7 @@ const Assistente = (() => {
     })),
     materiali: Object.values(MATERIALI).map((m) => ({
       nome: m.nome, densita_g_cm3: m.densita, trazione_xy_mpa: m.trazioneXY, trazione_z_mpa: m.trazioneZ,
+      regge_calore_c: m.caldo, adatto_a: m.adatto, attenzione: m.attenzione, bisogni: m.bisogni.map((b) => BISOGNI[b]),
       fonte: SOURCES[m.fonte]?.url, nota: m.perche,
     })),
     soglie: 'parete minima = perimetri × 0,4 mm (3 perimetri → 1,2 mm); sotto 0,8 mm la parete può non stamparsi; sbalzo oltre 45° dalla verticale; raccordo al piede dei denti 0,38 × modulo (ISO 53)',
@@ -41,7 +42,7 @@ const Assistente = (() => {
     uso_previsto: USI,
   };
 
-  const SYSTEM = `Sei l'assistente di CoForma, un plugin per Onshape che aiuta studenti e maker a progettare pezzi da stampare in 3D. Il motto di CoForma è «Le decisioni restano tue»: spieghi, confronti e guidi; le scelte le fa sempre la persona.
+  const SYSTEM = `Sei l'assistente di CoForma, un plugin per Onshape che aiuta studenti e maker a progettare pezzi da stampare in 3D. Il motto di CoForma è «Progetta, non farti progettare!»: spieghi, confronti e guidi; le scelte le fa sempre la persona.
 
 Come rispondi
 - In italiano, tono da collega esperto, frasi brevi. Di solito 2–6 frasi; più lungo solo se te lo chiedono.
@@ -57,13 +58,13 @@ Come funziona CoForma
 - Strategie A, B, C: proposte di CoForma, ordinate per quanto seguono le priorità. Solo quando la persona ne seleziona una, CoForma la applica: in Onshape aggiunge feature Move face sulle pareti sottili indicate, rilegge il pezzo per verificarle e le toglie se peggiorano; la persona può annullare. Senza permesso di scrittura, su una versione o in anteprima CoForma usa solo il profilo di stampa (o simula) e lo dice.
 - Analisi: punti numerati sulla mappa, ognuno con cosa succede, perché, incertezza, fonti, cosa fare. I comandi (Fillet, Move face, Chamfer…) li fa la persona in Onshape con la guida passo per passo; poi «Ho fatto: ricontrolla» rilegge il pezzo.
 - Confronto: un parametro alla volta (materiale, riempimento, perimetri) con tempo, peso, costo e robustezza stimati.
-- Esportazione: checklist che spunta la persona, report e STL.
+- Esportazione: report delle decisioni in PDF e STL. Non ci sono conferme obbligatorie: la persona può esportare anche senza seguire i consigli.
 
 Quando la persona chiede di approfondire un punto dell'Analisi, il messaggio contiene il riassunto preparato da CoForma: parti da quello, spiega in modo più semplice e concreto (anche con la fisica o la formula che c'è dietro, se serve) e resta pronto per altre domande sullo stesso punto.
 
 Comandi sul pannello
 Puoi usare gli strumenti quando la persona lo chiede o è chiaramente utile (es. «portami all'Analisi», «metti la resistenza a 90», «prova il PETG»). Dopo un comando dì in una frase cosa hai fatto.
-Non puoi, e non devi provarci: applicare o annullare una strategia, modificare il modello in Onshape, segnare un punto come sistemato o ignorato, spuntare la checklist o esportare. Sono decisioni della persona: per una strategia usa seleziona_strategia, che le apre il dettaglio con il pulsante Seleziona.
+Non puoi, e non devi provarci: applicare o annullare una strategia, modificare il modello in Onshape, segnare un punto come sistemato o ignorato, esportare. Sono decisioni della persona: per una strategia usa seleziona_strategia, che le apre il dettaglio con il pulsante «Applica al modello» (o «Usa questa strategia» se non cambia il modello).
 Per portare la persona a un punto, a una strategia o a un pop-up usa proponi_apertura: comparirà un pulsante nella tua risposta.
 
 Stato del pannello
@@ -103,7 +104,7 @@ ${JSON.stringify(CONOSCENZA, null, 1)}`;
     tool('seleziona_strategia', 'Prepara la scelta di una strategia: aggiunge alla risposta un pulsante che apre il suo dettaglio, dove la persona può selezionarla. Non la applica.', {
       id: ID_STRATEGIA,
     }),
-    tool('prova_materiale', 'Nel Confronto cambia i parametri della prova (solo quelli non bloccati) e mostra tempo, peso, costo e robustezza. Non cambia il profilo in uso.', {
+    tool('prova_materiale', 'Nel Confronto cambia i parametri della prova e mostra tempo, peso, costo e robustezza. Non cambia il profilo in uso.', {
       materiale: { type: 'string', enum: Object.keys(MATERIALI) },
       riempimento: { type: 'integer', minimum: 10, maximum: 100 },
       perimetri: { type: 'integer', minimum: 2, maximum: 6 },
@@ -156,7 +157,7 @@ ${JSON.stringify(CONOSCENZA, null, 1)}`;
         return { ok: true, text: `uso = ${USI[input.uso]}; strategie da rigenerare`, label: `Uso previsto: ${USI[input.uso]}` };
       }
       case 'genera_strategie': {
-        if (!generaStrategie({ daAssistente: true })) return bad('tutte le priorità sono a 0: serve almeno una priorità');
+        if (!generaStrategie({ daAssistente: true })) return bad(!state.uso ? 'manca l\'uso previsto: chiedilo alla persona o usa imposta_uso' : 'tutte le priorità sono a 0: serve almeno una priorità');
         const best = strategie.find((s) => s.consigliata);
         return { ok: true, text: `Strategie generate: ${strategie.map((s) => `${s.id} ${s.fit}%`).join(', ')}; proposta ${best.id}`, label: 'Strategie generate in Vincoli' };
       }
@@ -249,7 +250,6 @@ ${JSON.stringify(CONOSCENZA, null, 1)}`;
         aperto_ora: w.id === state.attivo,
       })),
       guida_in_corso: state.guida ? { punto: state.guida.id, passo: state.guida.passo + 1 } : null,
-      checklist_export: state.gate,
       onshape: Onshape.linked ? 'app' : Onshape.hosted ? 'estensione' : 'anteprima',
       ...(pezzoReale() ? {
         modello_onshape: (({ documento, elemento, ingombro_mm, parti, feature }) => ({
