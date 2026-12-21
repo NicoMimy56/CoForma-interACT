@@ -118,6 +118,22 @@
 
   document.documentElement.append(host);
 
+  /* —— Lingua: quella del browser, poi quella che il pannello legge da Onshape —— */
+  const TESTI = {
+    it: { sposta: 'Trascina per spostare CoForma · doppio clic per rimetterlo a posto', chiudi: 'Chiudi CoForma', ridimensiona: 'Ridimensiona', apri: 'Apri CoForma' },
+    en: { sposta: 'Drag to move CoForma · double-click to put it back', chiudi: 'Close CoForma', ridimensiona: 'Resize', apri: 'Open CoForma' },
+  };
+  function traduci(lingua) {
+    const t = TESTI[lingua] || TESTI.en;
+    const chiudi = root.querySelector('.close');
+    grip.title = t.sposta;
+    chiudi.title = `${t.chiudi} (Alt+Shift+C)`;
+    chiudi.setAttribute('aria-label', t.chiudi);
+    resize.title = t.ridimensiona;
+    launcher.title = `${t.apri} (Alt+Shift+C)`;
+  }
+  traduci(/^it\b/i.test(navigator.language) ? 'it' : 'en');
+
   /* —— Posizione e dimensioni —— */
   function clamp() {
     geo.width = Math.min(Math.max(geo.width, MIN_W), innerWidth - 16);
@@ -223,7 +239,7 @@
   addEventListener('message', (e) => {
     if (e.source !== iframe.contentWindow || e.origin !== PANEL_ORIGIN) return;
     const data = e.data || {};
-    if (data.coforma === 'ready') sendContext();
+    if (data.coforma === 'ready') { traduci(data.lingua); sendContext(); }
     if (data.coforma === 'bubble') showBubble(data.message);
     if (data.coforma === 'collapse') {
       collapsedHeight = data.collapsed ? Number(data.height) || 0 : null;

@@ -92,6 +92,7 @@ Le ipotesi di calcolo di CoForma (tempo, costo, indice di robustezza) sono dichi
 | `onshape.js` | Collegamento con Onshape e con il server |
 | `analisi.js` | Misure sul pezzo |
 | `regole.js` | Spiegazioni, passi e valori proposti |
+| `lingua.js`, `lingua-en.js` | Lingua del pannello e traduzione inglese |
 | `data.js` | Strategie, materiali, fonti, esempio e risposte della demo |
 | `app.js` | Interfaccia |
 | `mappa.js` | Mappa 3D: numeri, spessori, scala 1:1 |
@@ -103,6 +104,20 @@ Le ipotesi di calcolo di CoForma (tempo, costo, indice di robustezza) sono dichi
 | `sources/` | Pagine delle fonti |
 | `modello/` | Pezzi di prova |
 | `manifest.json`, `estensione/content.js` | Estensione del browser |
+
+## Lingua
+
+CoForma segue la lingua di Onshape: italiano se Onshape è in italiano, inglese per tutte le altre. Cambiano testi, nomi dei comandi nella guida («Raccordo» o «Fillet»), numeri, date, report PDF e risposte della Chat.
+
+La lingua si ricava, in ordine, da:
+
+1. `locale`, che Onshape aggiunge all'indirizzo del pannello;
+2. le impostazioni dell'account Onshape, lette dal server (`/api/lingua`): se la lingua è diversa, il pannello si ricarica una volta;
+3. la lingua del browser.
+
+Quale è in uso, e da dove arriva, si legge in basso a sinistra → **Collegamento Onshape** → Documento → `lingua`. In Onshape si cambia da My account → Preferences.
+
+I testi nel codice sono in italiano e passano da `T(…)`; la traduzione è in `lingua-en.js`. Se cambi un testo italiano, cambia anche la sua chiave lì, altrimenti in inglese resta in italiano.
 
 ## Modelli di prova
 
@@ -141,7 +156,7 @@ La chiave resta solo nel browser: nella memoria dell'estensione, oppure in quell
 
 **Cosa sa fare**
 
-- Risponde a domande sul pezzo, sulla stampa 3D e su Onshape, in italiano. Per le informazioni esterne usa la ricerca web e chiude ogni risposta con «Fonti:» e i link.
+- Risponde a domande sul pezzo, sulla stampa 3D e su Onshape, nella lingua del pannello. Per le informazioni esterne usa la ricerca web e chiude ogni risposta con «Fonti:» e i link.
   - Il pannello mostra i link come pulsanti e segnala quelli che non vengono dalla ricerca.
   - Se non ci sono link, lo dice: la risposta è da considerare non verificata.
 - A ogni messaggio riceve lo stato del pannello: scheda, pezzo, vincoli, strategie, strategia applicata, punti dell'Analisi (aperti, risolti e ignorati), Confronto e modalità Onshape.
@@ -281,12 +296,12 @@ Con `node server.js` acceso, importa `modello/ingranaggio-z24.step` e apri il pa
 - **«Onshape non accetta le chiavi»:** access e secret sono scambiate, incomplete o cancellate. Creane di nuove.
 - **«Onshape non ha dato il permesso di modificare il modello»:** la chiave non ha «Application can write to your documents», oppure il documento è solo in lettura per te. Crea una chiave con entrambi i permessi (vedi passo 1).
 - **«Stai guardando una versione»:** torna al workspace (Main) del documento.
-- **Una feature «CoForma …» è rossa in Onshape:** CoForma la toglie da solo se Onshape la segna in errore. Se ne resta una, cancellala dalla Feature list.
+- **Una feature «CoForma …» è rossa in Onshape:** CoForma la toglie da solo se Onshape la segna in errore. Se ne resta una, cancellala dall'elenco Funzioni.
 - **Non trovi «Developer» in My account, o «Create application» non fa nulla:**
   - ricontrolla Redirect URL (niente `/` finale, niente https su localhost) e Primary format (prova un nome diverso);
   - se la voce Developer proprio non c'è, il tuo piano non la include: usa l'estensione (Piano B).
 - **Usate Chrome o Brave.** Onshape è in https e il pannello in http su localhost: Chrome e Brave lo accettano, Safari può bloccarlo.
-- **I download (STL, GLB, report) non partono dentro Onshape:** alcuni iframe bloccano i download. Usa l'estensione, oppure esporta da Onshape (tasto destro sulla parte → Export).
+- **I download (STL, GLB, report) non partono dentro Onshape:** alcuni iframe bloccano i download. Usa l'estensione, oppure esporta da Onshape (tasto destro sulla parte → Esporta).
 - **Pannello bianco:** il server è spento, oppure l'Action URL non punta a `localhost:8000`.
 - **«Anteprima · esempio» dentro Onshape:** l'Action URL non contiene `documentId`. Ricontrolla i segnaposto.
 

@@ -77,7 +77,7 @@
       asset: { version: '2.0', generator: 'CoForma' },
       scene: 0,
       scenes: [{ nodes: [0] }],
-      nodes: [{ mesh: 0, name: 'Pezzo' }],
+      nodes: [{ mesh: 0, name: T('Pezzo') }],
       meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, material: 0 }] }],
       materials: [{ pbrMetallicRoughness: { baseColorFactor: [0.03, 0.5, 0.56, 1], metallicFactor: 0, roughnessFactor: 0.6 }, doubleSided: true }],
       buffers: [{ byteLength: bin.byteLength }],
@@ -209,7 +209,7 @@
         });
         y -= 2;
       });
-      if (!s.coppie?.length && !s.voci?.length) { op.push(scrivi(pulisci(s.vuoto || 'Niente da segnalare.'), M, y, 'F1', 10, GRIGIO)); y -= 14; }
+      if (!s.coppie?.length && !s.voci?.length) { op.push(scrivi(pulisci(s.vuoto || T('Niente da segnalare.')), M, y, 'F1', 10, GRIGIO)); y -= 14; }
     });
 
     pagine.forEach((p, i) => {
@@ -222,12 +222,12 @@
     const hex16 = (t) => `<feff${[...pulisci(t)].map((c) => c.charCodeAt(0).toString(16).padStart(4, '0')).join('')}>`;
     const base = logo ? 8 : 7;
     const oggetti = [
-      '<< /Type /Catalog /Pages 2 0 R /Lang (it-IT) >>',
+      `<< /Type /Catalog /Pages 2 0 R /Lang (${Lingua.locale}) >>`,
       `<< /Type /Pages /Count ${pagine.length} /Kids [${pagine.map((_, i) => `${base + i * 2} 0 R`).join(' ')}] >>`,
       '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
       '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
       '<< /Type /Font /Subtype /Type1 /BaseFont /Symbol >>',
-      `<< /Title ${hex16(`${titolo} · report CoForma`)} /Creator (CoForma) >>`,
+      `<< /Title ${hex16(T`${titolo} · report CoForma`)} /Creator (CoForma) >>`,
     ].map((t) => [enc(t)]);
     if (logo) oggetti.push([enc(`<< /Type /XObject /Subtype /Image /Width ${logo.lato} /Height ${logo.lato} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${logo.jpeg.length} >>\nstream\n`), logo.jpeg, enc('\nendstream')]);
     pagine.forEach((p, i) => {

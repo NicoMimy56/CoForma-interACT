@@ -202,7 +202,7 @@ export function crea(host, onPick = () => {}) {
       b.type = 'button';
       b.className = `pin ${a.sev}${a.id === attivoId ? ' is-on' : attivo ? ' is-dim' : ''}`;
       b.textContent = String(a.numero);
-      b.setAttribute('aria-label', `Punto ${a.numero}`);
+      b.setAttribute('aria-label', T`Punto ${a.numero}`);
       b._p = a.pin;
       b.addEventListener('click', () => onPick(a.id));
       pins.append(b);

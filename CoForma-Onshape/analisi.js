@@ -28,12 +28,12 @@
     return { ...SOGLIE, parete: Math.max(SOGLIE.critico, Math.round(perimetri * ugello * 100) / 100) };
   }
   const ORIENTAMENTI = {
-    '+Z': { up: [0, 0, 1], nome: 'come nel Part Studio (Z in alto)' },
-    '-Z': { up: [0, 0, -1], nome: 'capovolto (Z in basso)' },
-    '+Y': { up: [0, 1, 0], nome: 'Y in alto' },
-    '-Y': { up: [0, -1, 0], nome: 'Y in basso' },
-    '+X': { up: [1, 0, 0], nome: 'X in alto' },
-    '-X': { up: [-1, 0, 0], nome: 'X in basso' },
+    '+Z': { up: [0, 0, 1], nome: T('come nel Part Studio (Z in alto)') },
+    '-Z': { up: [0, 0, -1], nome: T('capovolto (Z in basso)') },
+    '+Y': { up: [0, 1, 0], nome: T('Y in alto') },
+    '-Y': { up: [0, -1, 0], nome: T('Y in basso') },
+    '+X': { up: [1, 0, 0], nome: T('X in alto') },
+    '-X': { up: [-1, 0, 0], nome: T('X in basso') },
   };
 
   /* —— Vettori —— */
@@ -598,8 +598,8 @@
       const t = (c[k] - mn[k]) / ((mx[k] - mn[k]) || 1);
       return t < 0.33 ? neg : t > 0.67 ? pos : null;
     };
-    const parts = [word(0, 'lato X−', 'lato X+'), word(1, 'lato Y−', 'lato Y+'), word(2, 'in basso', 'in alto')].filter(Boolean);
-    return parts.length ? parts.join(', ') : 'al centro';
+    const parts = [word(0, T('lato X−'), T('lato X+')), word(1, T('lato Y−'), T('lato Y+')), word(2, T('in basso'), T('in alto'))].filter(Boolean);
+    return parts.length ? parts.join(', ') : T('al centro');
   }
 
   /* —— Analisi completa —— */

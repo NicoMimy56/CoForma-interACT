@@ -4,23 +4,23 @@
 // chiamata all'AI (Claude, ChatGPT o Gemini, secondo la chiave) è in ai.js.
 
 const Assistente = (() => {
-  const SCHEDE = { vincoli: 'Vincoli', analisi: 'Analisi', confronto: 'Confronto', chat: 'Chat' };
+  const SCHEDE = { vincoli: T('Vincoli'), analisi: T('Analisi'), confronto: T('Confronto'), chat: 'Chat' };
   const POPUPS = {
     analisi: 'Scheda Analisi, eventualmente su un punto (warning_id)',
     strategia: 'Dettaglio di una strategia (strategia_id): cosa propone, perché, pro, contro, chat',
     confronto: 'Scheda Confronto: prova materiale, riempimento e perimetri',
     fonti: 'Fonti tecniche e ipotesi di calcolo (€/kg, flusso)',
     cronologia: 'Cronologia delle decisioni',
-    collegamento: 'Collegamento Onshape',
+    collegamento: T('Collegamento Onshape'),
     aiuto: 'Come funziona CoForma',
   };
   const OFFER_LABELS = {
-    analisi: 'Apri l\'Analisi',
-    confronto: 'Apri il Confronto',
-    fonti: 'Apri le fonti tecniche',
-    cronologia: 'Apri la cronologia',
-    collegamento: 'Apri il collegamento Onshape',
-    aiuto: 'Apri «Come funziona»',
+    analisi: T('Apri l\'Analisi'),
+    confronto: T('Apri il Confronto'),
+    fonti: T('Apri le fonti tecniche'),
+    cronologia: T('Apri la cronologia'),
+    collegamento: T('Apri il collegamento Onshape'),
+    aiuto: T('Apri «Come funziona»'),
   };
   const SHEET_DI = { fonti: 'fonti', cronologia: 'history', collegamento: 'onshape', aiuto: 'aiuto', strategia: 'strategia' };
 
@@ -45,7 +45,8 @@ const Assistente = (() => {
   const SYSTEM = `Sei l'assistente di CoForma, un plugin per Onshape che aiuta studenti e maker a progettare pezzi da stampare in 3D. Il motto di CoForma è «Progetta, non farti progettare!»: spieghi, confronti e guidi; le scelte le fa sempre la persona.
 
 Come rispondi
-- In italiano, tono da collega esperto, frasi brevi. Di solito 2–6 frasi; più lungo solo se te lo chiedono.
+- ${Lingua.perAI}
+- Tono da collega esperto, frasi brevi. Di solito 2–6 frasi; più lungo solo se te lo chiedono.
 - Solo testo semplice: niente markdown, niente asterischi, niente titoli. Per gli elenchi usa righe che iniziano con «1)», «2)»…
 - Non inventare numeri. Usa i dati del pezzo in <stato_pannello>; se un dato non c'è, dillo e suggerisci come verificarlo (prova fisica, misura in Onshape).
 - Le misure di CoForma sono stime sulla forma del pezzo, non analisi FEA: quando dai una raccomandazione ricordalo in poche parole.
@@ -112,7 +113,7 @@ ${JSON.stringify(CONOSCENZA, null, 1)}`;
     tool('evidenzia_warning', 'Apre nell\'Analisi il dettaglio di un punto.', {
       id: { type: 'string', maxLength: 120, description: 'id di un punto presente in stato_pannello.punti' },
     }),
-    tool('seleziona_nel_modello', 'Mostra dove si trova un punto: evidenzia in Onshape le sue facce e i suoi spigoli e avvicina la mappa di CoForma (in modalità estensione solo la mappa). Onshape non lascia muovere la sua vista: per avvicinarsi la persona seleziona e usa Zoom to selection.', {
+    tool('seleziona_nel_modello', 'Mostra dove si trova un punto: evidenzia in Onshape le sue facce e i suoi spigoli e avvicina la mappa di CoForma (in modalità estensione solo la mappa). Onshape non lascia muovere la sua vista: per avvicinarsi la persona seleziona e usa Zoom su selezione.', {
       warning_id: { type: 'string', maxLength: 120, description: 'id di un punto con selezionabile_in_onshape' },
     }),
     tool('proponi_apertura', 'Aggiunge alla risposta un pulsante che apre una scheda o un pop-up di CoForma.', {
@@ -128,95 +129,95 @@ ${JSON.stringify(CONOSCENZA, null, 1)}`;
   const trova = (id) => (typeof id === 'string' ? avvisi.find((x) => x.id === id) : null);
   const offerStrategia = (id) => {
     const s = strategie.find((x) => x.id === id);
-    return { sheet: 'strategia', opts: { id }, label: `Apri la ${id} · ${s?.nome || STRATEGIE[id].nome}` };
+    return { sheet: 'strategia', opts: { id }, label: T`Apri la ${id} · ${s?.nome || STRATEGIE[id].nome}` };
   };
 
   function runTool(name, input = {}) {
     switch (name) {
       case 'vai_alla_fase': {
-        if (!SCHEDE[input.fase]) return bad('scheda non valida');
+        if (!SCHEDE[input.fase]) return bad(T('scheda non valida'));
         vaiTab(input.fase, { keepSheet: true });
-        return { ok: true, text: `Scheda ${SCHEDE[input.fase]} aperta`, label: `Aperta la scheda ${SCHEDE[input.fase]}` };
+        return { ok: true, text: `Scheda ${SCHEDE[input.fase]} aperta`, label: T`Aperta la scheda ${SCHEDE[input.fase]}` };
       }
       case 'imposta_priorita': {
         const p = PRIORITA.find((x) => x.k === input.vincolo);
-        if (!p || !isInt(input.valore, 0, 100)) return bad('vincolo o valore non validi (0–100)');
+        if (!p || !isInt(input.valore, 0, 100)) return bad(T('vincolo o valore non validi (0–100)'));
         state.priorita[p.k] = Math.round(input.valore / 5) * 5;
         state.modificaVincoli = state.generate;
         renderVincoli();
-        addHistory(`Priorità ${p.nome.toLowerCase()} a ${state.priorita[p.k]}`, 'ai');
-        return { ok: true, text: `${p.k} = ${state.priorita[p.k]} (${livello(state.priorita[p.k])}); strategie da rigenerare`, label: `Priorità ${p.breve || p.nome}: ${state.priorita[p.k]}` };
+        addHistory(T`Priorità ${p.nome.toLowerCase()} a ${state.priorita[p.k]}`, 'ai');
+        return { ok: true, text: `${p.k} = ${state.priorita[p.k]} (${livello(state.priorita[p.k])}); strategie da rigenerare`, label: T`Priorità ${p.breve || p.nome}: ${state.priorita[p.k]}` };
       }
       case 'imposta_uso': {
-        if (!USI[input.uso]) return bad('uso non valido');
+        if (!USI[input.uso]) return bad(T('uso non valido'));
         state.uso = input.uso;
         $('#uso').value = input.uso;
         state.modificaVincoli = state.generate;
         renderVincoli();
-        addHistory(`Uso previsto: ${USI[input.uso]}`, 'ai');
-        return { ok: true, text: `uso = ${USI[input.uso]}; strategie da rigenerare`, label: `Uso previsto: ${USI[input.uso]}` };
+        addHistory(T`Uso previsto: ${USI[input.uso]}`, 'ai');
+        return { ok: true, text: `uso = ${USI[input.uso]}; strategie da rigenerare`, label: T`Uso previsto: ${USI[input.uso]}` };
       }
       case 'genera_strategie': {
-        if (!generaStrategie({ daAssistente: true })) return bad(!state.uso ? 'manca l\'uso previsto: chiedilo alla persona o usa imposta_uso' : 'tutte le priorità sono a 0: serve almeno una priorità');
+        if (!generaStrategie({ daAssistente: true })) return bad(!state.uso ? T('manca l\'uso previsto: chiedilo alla persona o usa imposta_uso') : T('tutte le priorità sono a 0: serve almeno una priorità'));
         const best = strategie.find((s) => s.consigliata);
-        return { ok: true, text: `Strategie generate: ${strategie.map((s) => `${s.id} ${s.fit}%`).join(', ')}; proposta ${best.id}`, label: 'Strategie generate in Vincoli' };
+        return { ok: true, text: `Strategie generate: ${strategie.map((s) => `${s.id} ${s.fit}%`).join(', ')}; proposta ${best.id}`, label: T('Strategie generate in Vincoli') };
       }
       case 'seleziona_strategia': {
-        if (!STRATEGIE[input.id]) return bad('strategia inesistente (A, B o C)');
-        if (!state.generate) return bad('le strategie non sono ancora generate: servono prima i vincoli');
+        if (!STRATEGIE[input.id]) return bad(T('strategia inesistente (A, B o C)'));
+        if (!state.generate) return bad(T('le strategie non sono ancora generate: servono prima i vincoli'));
         return { ok: true, text: 'pulsante aggiunto: la persona apre il dettaglio e decide se selezionarla', offer: offerStrategia(input.id) };
       }
       case 'prova_materiale': {
-        if (!state.scelta || !state.prova) return bad('il Confronto parte da una strategia applicata: non ce n\'è ancora una');
+        if (!state.scelta || !state.prova) return bad(T('il Confronto parte da una strategia applicata: non ce n\'è ancora una'));
         const cambi = [];
         const saltati = [];
         const metti = (k, v, ok) => {
           if (v === undefined) return;
-          if (!ok) { saltati.push(`${k} non valido`); return; }
-          if (state.bloccati.has(k)) { saltati.push(`${k} è bloccato`); return; }
+          if (!ok) { saltati.push(T`${k} non valido`); return; }
+          if (state.bloccati.has(k)) { saltati.push(T`${k} è bloccato`); return; }
           state.prova[k] = v;
           cambi.push(`${k} ${v}`);
         };
         metti('materiale', input.materiale, Boolean(MATERIALI[input.materiale]));
         metti('riempimento', input.riempimento === undefined ? undefined : Math.round(input.riempimento / 5) * 5, isInt(input.riempimento, 10, 100));
         metti('perimetri', input.perimetri, isInt(input.perimetri, 2, 6));
-        if (!cambi.length) return bad(saltati.join('; ') || 'nessun parametro indicato');
+        if (!cambi.length) return bad(saltati.join('; ') || T('nessun parametro indicato'));
         vaiTab('confronto', { keepSheet: true });
-        addHistory(`Prova nel Confronto: ${cambi.join(', ')}`, 'ai');
+        addHistory(T`Prova nel Confronto: ${cambi.join(', ')}`, 'ai');
         const righe = $$('#tabella tbody tr').map((tr) => [...tr.children].map((td) => td.textContent).join(' | '));
-        return { ok: true, text: `Prova: ${cambi.join(', ')}${saltati.length ? `; non cambiati: ${saltati.join(', ')}` : ''}. Tabella (voce | attuale | prova): ${righe.join(' ; ')}`, label: `Prova nel Confronto: ${cambi.join(', ')}` };
+        return { ok: true, text: `Prova: ${cambi.join(', ')}${saltati.length ? `; non cambiati: ${saltati.join(', ')}` : ''}. Tabella (voce | attuale | prova): ${righe.join(' ; ')}`, label: T`Prova nel Confronto: ${cambi.join(', ')}` };
       }
       case 'evidenzia_warning': {
         const w = trova(input.id);
-        if (!w) return bad('punto inesistente');
-        if (!state.scelta) return bad('l\'Analisi si apre dopo aver applicato una strategia');
+        if (!w) return bad(T('punto inesistente'));
+        if (!state.scelta) return bad(T('l\'Analisi si apre dopo aver applicato una strategia'));
         apriPunto(w.id);
-        return { ok: true, text: `Punto ${w.numero} «${w.title}» aperto`, label: `Aperto il punto ${w.numero}: ${w.title}` };
+        return { ok: true, text: `Punto ${w.numero} «${w.title}» aperto`, label: T`Aperto il punto ${w.numero}: ${w.title}` };
       }
       case 'seleziona_nel_modello': {
         const w = trova(input.warning_id);
-        if (!w || !(w.facce?.length || w.spigoli?.length || w.pin)) return bad('questo punto non ha una zona da mostrare');
+        if (!w || !(w.facce?.length || w.spigoli?.length || w.pin)) return bad(T('questo punto non ha una zona da mostrare'));
         mostraInOnshape(w);
         const how = Onshape.linked ? 'facce e spigoli evidenziati in Onshape, mappa di CoForma avvicinata' : Onshape.hosted ? 'mappa di CoForma avvicinata; in Onshape la persona cerca la zona a mano' : 'anteprima: avvicinata solo la mappa di CoForma';
-        return { ok: true, text: how, label: `Mostrato in Onshape: punto ${w.numero}` };
+        return { ok: true, text: how, label: T`Mostrato in Onshape: punto ${w.numero}` };
       }
       case 'proponi_apertura': {
-        if (!POPUPS[input.popup]) return bad('pop-up inesistente');
+        if (!POPUPS[input.popup]) return bad(T('pop-up inesistente'));
         if (input.popup === 'strategia') {
-          if (!STRATEGIE[input.strategia_id]) return bad('per popup=strategia serve strategia_id A, B o C');
-          if (!state.generate) return bad('le strategie non sono ancora generate');
+          if (!STRATEGIE[input.strategia_id]) return bad(T('per popup=strategia serve strategia_id A, B o C'));
+          if (!state.generate) return bad(T('le strategie non sono ancora generate'));
           return { ok: true, text: 'pulsante aggiunto alla risposta', offer: offerStrategia(input.strategia_id) };
         }
         if (input.popup === 'analisi') {
           const w = trova(input.warning_id);
-          if (input.warning_id !== undefined && !w) return bad('punto inesistente');
-          return { ok: true, text: 'pulsante aggiunto alla risposta', offer: { fase: 'analisi', warning: w?.id, label: w ? `Apri il punto ${w.numero}: ${w.title}` : OFFER_LABELS.analisi } };
+          if (input.warning_id !== undefined && !w) return bad(T('punto inesistente'));
+          return { ok: true, text: 'pulsante aggiunto alla risposta', offer: { fase: 'analisi', warning: w?.id, label: w ? T`Apri il punto ${w.numero}: ${w.title}` : OFFER_LABELS.analisi } };
         }
         if (input.popup === 'confronto') return { ok: true, text: 'pulsante aggiunto alla risposta', offer: { fase: 'confronto', label: OFFER_LABELS.confronto } };
         return { ok: true, text: 'pulsante aggiunto alla risposta', offer: { sheet: SHEET_DI[input.popup], opts: {}, label: OFFER_LABELS[input.popup] } };
       }
       default:
-        return bad(`comando sconosciuto: ${name}`);
+        return bad(T`comando sconosciuto: ${name}`);
     }
   }
 
@@ -239,7 +240,7 @@ ${JSON.stringify(CONOSCENZA, null, 1)}`;
       chat_aperta_sulla_strategia: strategy ? strategy.id : null,
       strategia_applicata: sc ? {
         id: sc.id, nome: sc.nome, esito: sc.modo, scelta_al_posto_della_proposta: sc.forzata,
-        feature: (sc.fatte || []).map((f) => `${f.nome}: ${f.ok ? f.verifica || 'applicata' : f.motivo}`),
+        feature: (sc.fatte || []).map((f) => `${f.nome}: ${f.ok ? f.verifica || 'applicata' : Lingua.messaggio(f.motivo)}`),
       } : null,
       profilo_di_stampa: state.profilo,
       confronto: state.prova ? { prova: state.prova, bloccati: [...state.bloccati] } : null,
@@ -256,7 +257,7 @@ ${JSON.stringify(CONOSCENZA, null, 1)}`;
           documento, elemento, ingombro_mm, parti, feature: feature.slice(0, 40),
         }))(Onshape.api.modello),
       } : {}),
-      punti_risolti: [...state.risolti.values()].map((r) => ({ titolo: r.w?.title || null, da: r.da === 'te' ? 'persona' : r.da, prima: r.prima ?? null, dopo: r.dopo ?? null, segnato_a_mano: Boolean(r.manuale), simulato: Boolean(r.simulato) })),
+      punti_risolti: [...state.risolti.values()].map((r) => ({ titolo: r.w?.title || null, da: r.da === 'te' ? 'persona' : daChi(r.da), prima: r.prima ?? null, dopo: r.dopo ?? null, segnato_a_mano: Boolean(r.manuale), simulato: Boolean(r.simulato) })),
       punti_ignorati: [...state.ignorati.values()].map((r) => ({ titolo: r.w?.title || null, motivo: r.motivo })),
       memoria_interna: memoriaPerAI(),
     };
@@ -265,10 +266,10 @@ ${JSON.stringify(CONOSCENZA, null, 1)}`;
   // Il diario del pannello (app.js): tutto quello che la persona ha fatto e deciso,
   // in ordine. Le voci di sessioni precedenti (pagina ricaricata) sono separate.
   function memoriaPerAI() {
-    const riga = (d) => `${new Date(d.ora).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} · ${d.chi} · ${d.testo}`;
+    const riga = (d) => `${new Date(d.ora).toLocaleTimeString(Lingua.locale, { hour: '2-digit', minute: '2-digit' })} · ${d.chi} · ${d.testo}`;
     return {
       questa_sessione: diario.filter((d) => d.sessione === SESSIONE).slice(-80).map(riga),
-      sessioni_precedenti: diario.filter((d) => d.sessione !== SESSIONE).slice(-20).map((d) => `${new Date(d.ora).toLocaleDateString('it-IT')} ${riga(d)}`),
+      sessioni_precedenti: diario.filter((d) => d.sessione !== SESSIONE).slice(-20).map((d) => `${new Date(d.ora).toLocaleDateString(Lingua.locale)} ${riga(d)}`),
     };
   }
 

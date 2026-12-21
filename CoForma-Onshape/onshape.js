@@ -128,8 +128,8 @@ const Onshape = (() => {
   const API_BASE = location.protocol.startsWith('http') ? '' : 'http://localhost:8000';
   // Messaggio quando il server non risponde: in locale va acceso, online si sta svegliando
   const SPENTO = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || Boolean(API_BASE)
-    ? 'Server locale spento: avvia «node server.js» nella cartella di CoForma.'
-    : 'Il server di CoForma non risponde: forse si sta riavviando. Riprova tra un minuto.';
+    ? T('Server locale spento: avvia «node server.js» nella cartella di CoForma.')
+    : T('Il server di CoForma non risponde: forse si sta riavviando. Riprova tra un minuto.');
   const api = { stato: null, modello: null, analisi: null, errore: null, chiamate: 0 };
 
   async function getJson(path) {
@@ -142,8 +142,8 @@ const Onshape = (() => {
     let body = {};
     try { body = await res.json(); } catch { /* risposta non JSON: es. python http.server */ }
     if (typeof body.chiamate === 'number') api.chiamate = body.chiamate;
-    if (res.status === 404 && !body.errore) throw new Error('Le API non rispondono: avvia CoForma con «node server.js», non con python.');
-    if (!res.ok) throw new Error(body.errore || `Errore ${res.status}`);
+    if (res.status === 404 && !body.errore) throw new Error(T('Le API non rispondono: avvia CoForma con «node server.js», non con python.'));
+    if (!res.ok) throw new Error(Lingua.messaggio(body.errore) || T`Errore ${res.status}`);
     return body;
   }
 
@@ -151,7 +151,7 @@ const Onshape = (() => {
   // L'errore porta lo status: 0 = server spento, 403 = permesso o origine non ammessa.
   async function scrivi(path, body = {}) {
     const { documentId, wvm, workspaceId, elementId } = ctx;
-    if (!documentId || !workspaceId || !elementId) throw Object.assign(new Error('Nessun documento Onshape aperto.'), { status: 0 });
+    if (!documentId || !workspaceId || !elementId) throw Object.assign(new Error(T('Nessun documento Onshape aperto.')), { status: 0 });
     let res;
     try {
       res = await fetch(`${API_BASE}${path}`, {
@@ -164,7 +164,7 @@ const Onshape = (() => {
     let out = {};
     try { out = await res.json(); } catch { /* risposta non JSON */ }
     if (typeof out.chiamate === 'number') api.chiamate = out.chiamate;
-    if (!res.ok) throw Object.assign(new Error(out.errore || (res.status === 501 || res.status === 405 ? 'Per modificare il modello avvia CoForma con «node server.js», non con python.' : `Errore ${res.status}`)), { status: res.status });
+    if (!res.ok) throw Object.assign(new Error(Lingua.messaggio(out.errore) || (res.status === 501 || res.status === 405 ? T('Per modificare il modello avvia CoForma con «node server.js», non con python.') : T`Errore ${res.status}`)), { status: res.status });
     return out;
   }
 
@@ -172,7 +172,7 @@ const Onshape = (() => {
   async function readModel({ rileggi = false, percorso = '/api/modello' } = {}) {
     const { documentId, wvm, workspaceId, elementId } = ctx;
     if (!documentId || !workspaceId || !elementId) {
-      api.errore = 'Nessun documento Onshape: il pannello è in anteprima.';
+      api.errore = T('Nessun documento Onshape: il pannello è in anteprima.');
       return null;
     }
     const q = new URLSearchParams({ documentId, wvm, wvmId: workspaceId, elementId });
@@ -198,9 +198,13 @@ const Onshape = (() => {
     return api.stato;
   }
 
+  // Lingua dell'account Onshape: serve solo se non è arrivata nell'indirizzo («locale»)
+  const readLingua = async () => (await getJson('/api/lingua')).lingua;
+
   return {
     ctx,
     api,
+    readLingua,
     readModel,
     readAnalysis,
     readStatus,
@@ -216,6 +220,6 @@ const Onshape = (() => {
     // Fumetto dentro Onshape (in anteprima finisce solo nel log)
     bubble: (message) => send('showMessageBubble', { message }),
     // Onshape non manda nulla finché l'app non invia applicationInit
-    init: () => (hosted ? toHost('ready') : send('applicationInit')),
+    init: () => (hosted ? toHost('ready', { lingua: Lingua.codice }) : send('applicationInit')),
   };
 })();

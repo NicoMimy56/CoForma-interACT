@@ -53,13 +53,13 @@ const provider = () => riconosci(settings.key);
 
 /* —— Errori in italiano, per la chat —— */
 function explainAnthropic(err) {
-  if (err instanceof Anthropic.AuthenticationError) return 'La chiave di Claude non è valida o è stata revocata. Controllala nelle impostazioni dell\'AI.';
-  if (err instanceof Anthropic.PermissionDeniedError) return 'La chiave di Claude non ha i permessi per questo modello.';
-  if (err instanceof Anthropic.RateLimitError) return 'Troppe richieste in poco tempo, oppure credito API esaurito. Riprova tra poco o controlla la console di Anthropic.';
-  if (err instanceof Anthropic.BadRequestError) return `Richiesta rifiutata dall'API: ${err.message}`;
-  if (err instanceof Anthropic.APIConnectionError) return 'Non riesco a raggiungere l\'API di Anthropic. Controlla la connessione.';
-  if (err instanceof Anthropic.APIError) return `Errore dell'API (${err.status ?? '?'}): ${err.message}`;
-  return `Errore imprevisto: ${err?.message || err}`;
+  if (err instanceof Anthropic.AuthenticationError) return T('La chiave di Claude non è valida o è stata revocata. Controllala nelle impostazioni dell\'AI.');
+  if (err instanceof Anthropic.PermissionDeniedError) return T('La chiave di Claude non ha i permessi per questo modello.');
+  if (err instanceof Anthropic.RateLimitError) return T('Troppe richieste in poco tempo, oppure credito API esaurito. Riprova tra poco o controlla la console di Anthropic.');
+  if (err instanceof Anthropic.BadRequestError) return T`Richiesta rifiutata dall'API: ${err.message}`;
+  if (err instanceof Anthropic.APIConnectionError) return T('Non riesco a raggiungere l\'API di Anthropic. Controlla la connessione.');
+  if (err instanceof Anthropic.APIError) return T`Errore dell'API (${err.status ?? '?'}): ${err.message}`;
+  return T`Errore imprevisto: ${err?.message || err}`;
 }
 
 class ErroreAI extends Error {}
@@ -73,18 +73,18 @@ async function postJson(p, url, headers, body, method = 'POST') {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new ErroreAI(`Non riesco a raggiungere l'API di ${p.azienda}. Controlla la connessione (o un blocco del browser).`);
+    throw new ErroreAI(T`Non riesco a raggiungere l'API di ${p.azienda}. Controlla la connessione (o un blocco del browser).`);
   }
   let out = {};
   try { out = await res.json(); } catch { /* risposta non JSON */ }
   if (res.ok) return out;
   const msg = String(out?.error?.message || '').slice(0, 300);
   const s = res.status;
-  if (s === 401 || (s === 400 && /api key|api_key/i.test(msg))) throw new ErroreAI(`La chiave di ${p.nome} non è valida o è stata revocata. Controllala nelle impostazioni dell'AI.`);
-  if (s === 403) throw new ErroreAI(`${p.azienda} non permette a questa chiave di usare ${p.modello}${msg ? `: ${msg}` : ''}.`);
-  if (s === 404) throw new ErroreAI(`Il modello ${p.modello} non è disponibile per questa chiave di ${p.nome}.`);
-  if (s === 429) throw new ErroreAI(`Troppe richieste, oppure credito o limite di spesa esaurito sul tuo account ${p.azienda}. Riprova tra poco o controlla il tuo account.`);
-  throw new ErroreAI(`Errore dell'API di ${p.azienda} (${s})${msg ? `: ${msg}` : ''}`);
+  if (s === 401 || (s === 400 && /api key|api_key/i.test(msg))) throw new ErroreAI(T`La chiave di ${p.nome} non è valida o è stata revocata. Controllala nelle impostazioni dell'AI.`);
+  if (s === 403) throw new ErroreAI(T`${p.azienda} non permette a questa chiave di usare ${p.modello}${msg ? `: ${msg}` : ''}.`);
+  if (s === 404) throw new ErroreAI(T`Il modello ${p.modello} non è disponibile per questa chiave di ${p.nome}.`);
+  if (s === 429) throw new ErroreAI(T`Troppe richieste, oppure credito o limite di spesa esaurito sul tuo account ${p.azienda}. Riprova tra poco o controlla il tuo account.`);
+  throw new ErroreAI(T`Errore dell'API di ${p.azienda} (${s})${msg ? `: ${msg}` : ''}`);
 }
 
 /* —— Fonti di una risposta ——
@@ -188,7 +188,7 @@ async function turnoAnthropic({ p, history, userContent, system, tools, runTool,
       history.push({ role: 'assistant', content: message.content });
       return { done: true, truncated: message.stop_reason === 'max_tokens', ...elenco(fonti, cercate) };
     }
-    if (message.stop_reason === 'max_tokens') return fail('La risposta è stata troncata prima di completare un comando. Riprova con una richiesta più breve.');
+    if (message.stop_reason === 'max_tokens') return fail(T('La risposta è stata troncata prima di completare un comando. Riprova con una richiesta più breve.'));
 
     history.push({ role: 'assistant', content: message.content });
     const results = [];
@@ -198,7 +198,7 @@ async function turnoAnthropic({ p, history, userContent, system, tools, runTool,
     }
     history.push({ role: 'user', content: results });
   }
-  return fail('L\'assistente ha eseguito troppi comandi di fila e l\'ho fermato. Riprova con una richiesta più precisa.');
+  return fail(T('L\'assistente ha eseguito troppi comandi di fila e l\'ho fermato. Riprova con una richiesta più precisa.'));
 }
 
 /* —— ChatGPT (OpenAI, API Responses) —— */
@@ -220,9 +220,9 @@ async function turnoOpenAI({ p, history, userContent, system, tools, runTool, on
         include: ['web_search_call.action.sources'],
       });
     } catch (err) {
-      return fail(err instanceof ErroreAI ? err.message : `Errore imprevisto: ${err?.message || err}`);
+      return fail(err instanceof ErroreAI ? err.message : T`Errore imprevisto: ${err?.message || err}`);
     }
-    if (r.error) return fail(`Errore dell'API di OpenAI: ${r.error.message || r.error.code}`);
+    if (r.error) return fail(T`Errore dell'API di OpenAI: ${r.error.message || r.error.code}`);
     const out = Array.isArray(r.output) ? r.output : [];
     let testo = '';
     let rifiuto = false;
@@ -244,16 +244,16 @@ async function turnoOpenAI({ p, history, userContent, system, tools, runTool, on
     if (rifiuto) return { refusal: true, ...elenco(fonti, cercate) };
     const chiamate = out.filter((i) => i.type === 'function_call');
     if (!chiamate.length) return { done: true, truncated: r.incomplete_details?.reason === 'max_output_tokens', ...elenco(fonti, cercate) };
-    if (r.incomplete_details?.reason === 'max_output_tokens') return fail('La risposta è stata troncata prima di completare un comando. Riprova con una richiesta più breve.');
+    if (r.incomplete_details?.reason === 'max_output_tokens') return fail(T('La risposta è stata troncata prima di completare un comando. Riprova con una richiesta più breve.'));
     for (const c of chiamate) {
       let input = {};
       let outcome;
-      try { input = JSON.parse(c.arguments || '{}'); } catch { outcome = { ok: false, text: 'argomenti del comando non leggibili' }; }
+      try { input = JSON.parse(c.arguments || '{}'); } catch { outcome = { ok: false, text: T('argomenti del comando non leggibili') }; }
       if (!outcome) outcome = await eseguiComando(runTool, onToolUse, c.name, input);
       history.push({ type: 'function_call_output', call_id: c.call_id, output: outcome.ok ? outcome.text : `ERRORE: ${outcome.text}` });
     }
   }
-  return fail('L\'assistente ha eseguito troppi comandi di fila e l\'ho fermato. Riprova con una richiesta più precisa.');
+  return fail(T('L\'assistente ha eseguito troppi comandi di fila e l\'ho fermato. Riprova con una richiesta più precisa.'));
 }
 
 /* —— Gemini (Google, generateContent) —— */
@@ -275,15 +275,15 @@ async function turnoGemini({ p, history, userContent, system, tools, runTool, on
         generationConfig: { maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: 'LOW' } },
       });
     } catch (err) {
-      return fail(err instanceof ErroreAI ? err.message : `Errore imprevisto: ${err?.message || err}`);
+      return fail(err instanceof ErroreAI ? err.message : T`Errore imprevisto: ${err?.message || err}`);
     }
     const cand = r.candidates?.[0];
-    if (!cand) return r.promptFeedback?.blockReason ? { refusal: true, ...elenco(fonti, cercate) } : fail('Gemini non ha dato una risposta. Riprova.');
+    if (!cand) return r.promptFeedback?.blockReason ? { refusal: true, ...elenco(fonti, cercate) } : fail(T('Gemini non ha dato una risposta. Riprova.'));
     (cand.groundingMetadata?.groundingChunks || []).forEach((g) => {
       if (https(g.web?.uri)) fonti.set(g.web.uri, { title: g.web.title || g.web.uri, url: g.web.uri });
     });
     const content = { role: 'model', parts: cand.content?.parts || [] };
-    if (!content.parts.length) return BLOCCO_GEMINI.has(cand.finishReason) ? { refusal: true, ...elenco(fonti, cercate) } : fail('Gemini non ha dato una risposta. Riprova.');
+    if (!content.parts.length) return BLOCCO_GEMINI.has(cand.finishReason) ? { refusal: true, ...elenco(fonti, cercate) } : fail(T('Gemini non ha dato una risposta. Riprova.'));
     // Le parti del modello tornano a Gemini così come sono (anche le firme del pensiero)
     history.push(content);
     const testo = content.parts.filter((x) => typeof x.text === 'string' && !x.thought).map((x) => x.text).join('');
@@ -291,7 +291,7 @@ async function turnoGemini({ p, history, userContent, system, tools, runTool, on
     if (BLOCCO_GEMINI.has(cand.finishReason)) return { refusal: true, ...elenco(fonti, cercate) };
     const chiamate = content.parts.filter((x) => x.functionCall).map((x) => x.functionCall);
     if (!chiamate.length) return { done: true, truncated: cand.finishReason === 'MAX_TOKENS', ...elenco(fonti, cercate) };
-    if (cand.finishReason === 'MAX_TOKENS') return fail('La risposta è stata troncata prima di completare un comando. Riprova con una richiesta più breve.');
+    if (cand.finishReason === 'MAX_TOKENS') return fail(T('La risposta è stata troncata prima di completare un comando. Riprova con una richiesta più breve.'));
     const risposte = [];
     for (const c of chiamate) {
       const outcome = await eseguiComando(runTool, onToolUse, c.name, c.args || {});
@@ -299,7 +299,7 @@ async function turnoGemini({ p, history, userContent, system, tools, runTool, on
     }
     history.push({ role: 'user', parts: risposte });
   }
-  return fail('L\'assistente ha eseguito troppi comandi di fila e l\'ho fermato. Riprova con una richiesta più precisa.');
+  return fail(T('L\'assistente ha eseguito troppi comandi di fila e l\'ho fermato. Riprova con una richiesta più precisa.'));
 }
 
 /* —— Un turno di conversazione, con eventuali comandi sul pannello ——
@@ -309,7 +309,7 @@ async function turnoGemini({ p, history, userContent, system, tools, runTool, on
 async function runTurn({ history, userContent, system, tools, runTool, onText, onToolUse }) {
   await ready;
   const p = provider();
-  if (!settings.key || !p) throw new Error('Manca una chiave API valida.');
+  if (!settings.key || !p) throw new Error(T('Manca una chiave API valida.'));
   // Se la persona cambia AI, la conversazione riparte: i formati non sono compatibili
   if (history.provider !== p.id) { history.length = 0; history.provider = p.id; }
   potatura(history, p);
@@ -325,7 +325,7 @@ async function runTurn({ history, userContent, system, tools, runTool, onText, o
    che non costa nulla e dice se la chiave vale e se il modello è disponibile. */
 async function testKey(key) {
   const p = riconosci(key);
-  if (!p) return { ok: false, text: 'Chiave non riconosciuta: deve iniziare con «sk-ant-» (Claude), «sk-» (ChatGPT) o «AIza» (Gemini).' };
+  if (!p) return { ok: false, text: T('Chiave non riconosciuta: deve iniziare con «sk-ant-» (Claude), «sk-» (ChatGPT) o «AIza» (Gemini).') };
   try {
     if (p.id === 'anthropic') {
       const api = new Anthropic({ apiKey: key.trim(), dangerouslyAllowBrowser: true, maxRetries: 0 });

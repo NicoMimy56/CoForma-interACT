@@ -14,6 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { AsyncLocalStorage } = require('node:async_hooks');
+const LINGUA_EN = require('./lingua-en.js');
 
 const ROOT = __dirname;
 
@@ -516,6 +517,16 @@ async function handleApi(req, res, url) {
     }
   }
 
+  // Lingua scelta in Onshape: il pannello la chiede solo se non la trova nell'indirizzo
+  if (url.pathname === '/api/lingua') {
+    try {
+      const impostazioni = await onshapeGet('/users/settings');
+      return sendJson(res, 200, { lingua: typeof impostazioni.locale === 'string' ? impostazioni.locale : null, chiamate: chiamate() });
+    } catch (e) {
+      return sendJson(res, 200, { lingua: null, errore: messaggioSicuro(e), chiamate: chiamate() });
+    }
+  }
+
   if (url.pathname === '/api/modello' || url.pathname === '/api/analisi') {
     const full = url.pathname === '/api/analisi';
     const q = Object.fromEntries(url.searchParams);
@@ -578,14 +589,22 @@ function serveFile(res, pathname) {
 /* —— Pagine e cookie dell'accesso con Onshape —— */
 const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+// Le pagine dell'accesso seguono la lingua di Onshape («locale» nell'indirizzo), poi quella del browser.
+// I messaggi delle API restano in italiano: li traduce il pannello.
+function linguaPagina(req, url, ritorno = '') {
+  const locale = url.searchParams.get('locale') || new URLSearchParams(String(ritorno).split('?')[1] || '').get('locale');
+  return /^\s*it\b/i.test((locale || req.headers['accept-language'] || '').replace('_', '-')) ? 'it' : 'en';
+}
+
 function paginaMessaggio(res, status, titolo, testo) {
+  const t = (x) => escapeHtml(res.lingua === 'en' ? LINGUA_EN[x] || x : x);
   res.writeHead(status, {
     'Content-Type': TYPES['.html'], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self' https://*.onshape.com",
   });
-  res.end(`<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>CoForma</title>
+  res.end(`<!DOCTYPE html><html lang="${res.lingua || 'it'}"><head><meta charset="utf-8"><title>CoForma</title>
 <style>body{font:15px/1.5 system-ui,sans-serif;color:#1d2b45;margin:0;padding:28px 22px}h1{font-size:17px;margin:0 0 10px}p{margin:0 0 10px}</style>
-</head><body><h1>${escapeHtml(titolo)}</h1>${testo.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}</body></html>`);
+</head><body><h1>${t(titolo)}</h1>${testo.map((p) => `<p>${t(p)}</p>`).join('')}</body></html>`);
 }
 
 // Il pannello vive in un iframe dentro Onshape: il cookie deve valere anche lì
@@ -636,6 +655,7 @@ async function handleOAuth(req, res, url) {
   if (url.pathname === '/oauth/redirect') {
     const stato = url.searchParams.get('state') || '';
     const atteso = accessi.get(stato);
+    if (atteso) res.lingua = linguaPagina(req, url, atteso.ritorno);
     accessi.delete(stato);
     if (url.searchParams.get('error')) {
       return paginaMessaggio(res, 403, 'Accesso annullato', ['Senza il permesso di Onshape, CoForma non può leggere il tuo pezzo.', 'Chiudi e riapri il pannello per riprovare.']);
@@ -688,6 +708,7 @@ async function handler(req, res) {
   if (!ALLOWED_HOSTS.has(req.headers.host)) { res.writeHead(421).end(); return; }
   const url = new URL(url0, `http://${req.headers.host}`);
   if (ONLINE) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  res.lingua = linguaPagina(req, url);
   if (url.pathname.startsWith('/oauth/')) {
     if (req.method !== 'GET') { res.writeHead(405).end(); return; }
     return handleOAuth(req, res, url);
